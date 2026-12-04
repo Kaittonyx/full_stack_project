@@ -3,6 +3,7 @@
 
 import { cache } from "react";
 import { prisma } from "./prisma";
+import { syncStaffStatuses } from "./staff-leaves";
 import type { Role } from "./permissions";
 import type { Address, EmployeeStatus, User } from "./types";
 
@@ -26,6 +27,8 @@ function toUser(row: Row): User {
 // cache() из React: в рамках одного запроса страницы база читается один раз,
 // сколько бы компонентов ни спросили список пользователей.
 export const getUsers = cache(async (): Promise<User[]> => {
+  // Сначала применяем запланированные отпуска и больничные, чтобы статусы были актуальны
+  await syncStaffStatuses();
   const rows = await prisma.user.findMany({ orderBy: { createdAt: "asc" } });
   return rows.map(toUser);
 });

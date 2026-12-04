@@ -130,3 +130,21 @@ model LoyaltyTier {
   priority        Boolean @default(false) // заказ готовят и везут в первую очередь
   perks           String  @default("")    // дополнительные бонусы текстом
 }
+
+// Запланированные периоды отсутствия сотрудников (отпуск, больничный).
+// Статус сотрудника меняется сам: в первый день периода и на следующий день после последнего.
+model StaffLeave {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String                        // "vacation" | "sick_leave"
+  startDate String                        // первый день, YYYY-MM-DD
+  endDate   String                        // последний день включительно, YYYY-MM-DD
+  note      String   @default("")
+  state     String   @default("scheduled") // scheduled | active | done
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([state, startDate])
+  @@index([state, endDate])
+}

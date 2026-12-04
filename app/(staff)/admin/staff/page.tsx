@@ -1,14 +1,17 @@
 import Link from "next/link";
-import { Pencil, UserPlus } from "lucide-react";
+import { CalendarClock, Pencil, UserPlus } from "lucide-react";
 import AccessDenied from "@/components/AccessDenied";
 import FilterBar, { type FilterField } from "@/components/FilterBar";
 import ModalButton from "@/components/ModalButton";
 import Pagination from "@/components/Pagination";
-import { EmployeeCreateForm, EmployeeEditForm } from "@/components/StaffForms";
+import { EmployeeCreateForm, EmployeeEditForm, EmployeeLeaveForm } from "@/components/StaffForms";
+import { todayKey } from "@/lib/analytics";
 import { getUsers } from "@/lib/users";
 import { getSession } from "@/lib/auth";
+import { fmtDate, LEAVE_KIND_LABELS } from "@/lib/leave-types";
 import { canAccess, roleLabels, routeRoles, type Role } from "@/lib/permissions";
 import { paginate, toQuery, type SP } from "@/lib/list-query";
+import { getOpenLeaves } from "@/lib/staff-leaves";
 import {
   filterStaff,
   parseStaffQuery,
@@ -31,10 +34,13 @@ const STAFF_ROLES: Role[] = ["admin", "manager", "cook", "courier"];
 
 export default async function StaffPage({ searchParams }: { searchParams: Promise<SP> }) {
   const { role } = await getSession();
+  // getUsers() заодно применяет запланированные периоды: статусы к этому моменту уже актуальны
   const users = await getUsers();
   if (!canAccess(role, "/admin/staff")) {
     return <AccessDenied allowed={routeRoles["/admin/staff"]} />;
   }
+  const openLeaves = await getOpenLeaves();
+  const today = todayKey();
 
   const sp = await searchParams;
   const query = parseStaffQuery(sp);
@@ -141,6 +147,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
             )}
             {pageData.items.map((u) => {
               const status = u.status ?? "working";
+              const leaves = openLeaves.get(u.id) ?? [];
               return (
                 <tr key={u.id}>
                   <td>
@@ -156,18 +163,36 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                   </td>
                   <td>
                     <span className={`badge ${statusBadge[status]}`}>{STAFF_STATUS_LABELS[status]}</span>
+                    {leaves.map((l) => (
+                      <div key={l.id} className="small muted">
+                        {LEAVE_KIND_LABELS[l.kind]} {fmtDate(l.startDate)} — {fmtDate(l.endDate)}
+                        {l.state === "active" ? " (идёт)" : ""}
+                      </div>
+                    ))}
                   </td>
                   <td className="small muted">{u.email}</td>
                   <td className="small">{u.phone}</td>
                   <td className="right">
-                    <ModalButton
-                      label={<Pencil size={14} />}
-                      title={`${u.name}: роль и статус`}
-                      className="icon-btn"
-                      resetKey={`${u.role}|${status}`}
-                    >
-                      <EmployeeEditForm user={u} />
-                    </ModalButton>
+                    <div className="row" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
+                      {status !== "dismissed" && (
+                        <ModalButton
+                          label={<CalendarClock size={14} />}
+                          title={`${u.name}: отпуск и больничный`}
+                          className="icon-btn"
+                          resetKey={leaves.map((l) => `${l.id}:${l.state}`).join("|")}
+                        >
+                          <EmployeeLeaveForm user={u} leaves={leaves} today={today} />
+                        </ModalButton>
+                      )}
+                      <ModalButton
+                        label={<Pencil size={14} />}
+                        title={`${u.name}: роль и статус`}
+                        className="icon-btn"
+                        resetKey={`${u.role}|${status}`}
+                      >
+                        <EmployeeEditForm user={u} />
+                      </ModalButton>
+                    </div>
                   </td>
                 </tr>
               );

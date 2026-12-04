@@ -30,6 +30,7 @@ export const AUDIT_CATEGORIES = [
 
 export function auditCategory(action: string): string {
   if (action.startsWith("Открыл раздел")) return "nav";
+  if (/период|Статус изменён автоматически/i.test(action)) return "staff";
   if (/корзин|Добавил в корзину|Изменил количество|Убрал из корзины|промокод.*корзин|Применил промокод|Повторил/i.test(action)) return "cart";
   if (/заказ|Взял|Принял|Приготовил|Передал|Доставил|Назначил|Отменил|Оценил/i.test(action)) return "order";
   if (/блюд|промокод/i.test(action)) return "menu";
