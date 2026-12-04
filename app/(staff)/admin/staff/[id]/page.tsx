@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Mail, Phone } from "lucide-react";
+import { ArrowLeft, Mail, MapPin, Phone } from "lucide-react";
 import AccessDenied from "@/components/AccessDenied";
 import { EmployeeEditForm } from "@/components/StaffForms";
 import ModalButton from "@/components/ModalButton";
@@ -54,6 +54,28 @@ export default async function UserProfilePage({ params }: { params: Promise<{ id
         <div className="icon-row">
           <Phone size={16} /> <span>{person.phone || "—"}</span>
         </div>
+        {person.role === "customer" && (
+          <div>
+            <div className="muted small icon-row" style={{ marginBottom: 6 }}>
+              <MapPin size={14} /> Адреса доставки
+            </div>
+            {(person.addresses ?? []).length === 0 ? (
+              <span className="muted">Адресов нет</span>
+            ) : (
+              <ul className="stack" style={{ gap: 8, paddingLeft: 0, listStyle: "none" }}>
+                {(person.addresses ?? []).map((a) => (
+                  <li key={a.id}>
+                    <strong>{a.label}:</strong> {a.line}
+                    {a.comment && <div className="muted small">{a.comment}</div>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="muted small" style={{ marginTop: 6 }}>
+              Если адрес менялся, это видно ниже в действиях («Изменил адрес»).
+            </p>
+          </div>
+        )}
         {isStaff && (
           <div>
             <ModalButton
