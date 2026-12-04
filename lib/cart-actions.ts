@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { calcDiscount, getCartId, isValidRecipe, loadCart, priceItem, saveCart } from "./cart";
+import { audit } from "./audit";
 import { getSession } from "./auth";
 import { addons, doughNames, MAX_LINE_QTY } from "./menu";
 import { hasPreviousOrders } from "./orders";
@@ -18,6 +19,12 @@ async function ensureCartId(): Promise<string> {
   const store = await cookies();
   store.set("cart_id", id, { path: "/", maxAge: 60 * 60 * 24 * 30, sameSite: "lax", httpOnly: true });
   return id;
+}
+
+// Пишем действие в журнал, если пользователь вошёл (гостей не записываем)
+async function log(action: string, details = "") {
+  const { user } = await getSession();
+  if (user) await audit(user.id, action, details);
 }
 
 function done() {
@@ -72,6 +79,7 @@ export async function addToCart(input: {
     removed,
     quantity: 1,
   });
+  if (ok) await log("Добавил в корзину", `${product.name}${size ? `, ${size}` : ""}`);
   done();
   return { ok };
 }
@@ -91,6 +99,7 @@ export async function addCustomPizza(recipe: PizzaRecipeInput): Promise<{ ok: bo
   if (!priced) return { ok: false };
 
   const ok = await addLine(await ensureCartId(), item);
+  if (ok) await log("Добавил в корзину", "Своя пицца из конструктора");
   done();
   return { ok, price: priced.unitPrice };
 }
@@ -106,6 +115,7 @@ export async function changeQuantity(formData: FormData) {
   line.quantity = Math.min(line.quantity + delta, MAX_LINE_QTY);
   if (line.quantity < 1) cart.items = cart.items.filter((i) => i.key !== key);
   await saveCart(id, cart);
+  await log("Изменил количество в корзине", `${line.quantity < 1 ? "убрал позицию" : `×${line.quantity}`}`);
   done();
 }
 
@@ -116,6 +126,7 @@ export async function removeFromCart(formData: FormData) {
   const cart = await loadCart(id);
   cart.items = cart.items.filter((i) => i.key !== key);
   await saveCart(id, cart);
+  await log("Убрал из корзины");
   done();
 }
 
@@ -142,6 +153,7 @@ export async function applyPromo(_prev: { message: string; ok: boolean }, formDa
 
   cart.promo = code;
   await saveCart(id, cart);
+  await log("Применил промокод в корзине", code);
   done();
   return { ok: true, message: `Применён: ${describePromo(promo)}` };
 }
