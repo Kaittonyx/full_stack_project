@@ -1,8 +1,8 @@
 import AccessDenied from "@/components/AccessDenied";
 import AutoRefresh from "@/components/AutoRefresh";
 import ListFilters from "@/components/ListFilters";
-import { getUser } from "@/lib/data";
-import { getSession } from "@/lib/demo-session";
+import { getUserMap } from "@/lib/users";
+import { getSession } from "@/lib/auth";
 import { formatTime } from "@/lib/labels";
 import { kitchenFinish, kitchenStart } from "@/lib/order-actions";
 import { getOrdersByStatus } from "@/lib/orders";
@@ -24,12 +24,18 @@ const columns: {
 
 export default async function KitchenPage() {
     const { role } = await getSession();
+  const people = await getUserMap();
+  const getUser = (id?: string | null) => (id ? people.get(id) : undefined);
 
     if (!canAccess(role, "/kitchen")) {
         return <AccessDenied allowed={routeRoles["/kitchen"]} />;
     }
 
-    return (
+    const lists = await Promise.all(
+    columns.map(async (col) => ({ col, list: await getOrdersByStatus(...col.statuses) })),
+  );
+
+  return (
         <>
             <AutoRefresh seconds={4} />
             <div className="page-head">
@@ -47,8 +53,7 @@ export default async function KitchenPage() {
                 searchPlaceholder="Поиск по номеру заказа или блюду"
             >
                 <div className="kanban">
-                    {columns.map((col) => {
-                        const list = getOrdersByStatus(...col.statuses);
+                    {lists.map(({ col, list }) => {
                         return (
                             <div key={col.title} className="column">
                                 <div className="column-title">

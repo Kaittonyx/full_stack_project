@@ -1,7 +1,7 @@
 import AccessDenied from "@/components/AccessDenied";
 import { categories } from "@/lib/data";
 import { getProducts } from "@/lib/products-db";
-import { getSession } from "@/lib/demo-session";
+import { getSession } from "@/lib/auth";
 import { formatPrice } from "@/lib/labels";
 import { canAccess, routeRoles } from "@/lib/permissions";
 import { createProduct, deleteProduct } from "./actions";

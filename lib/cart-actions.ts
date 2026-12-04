@@ -3,12 +3,11 @@
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { calcDiscount, getCartId, isValidRecipe, priceItem } from "./cart";
-import { products } from "./data";
-import { getSession } from "./demo-session";
+import { calcDiscount, getCartId, isValidRecipe, loadCart, priceItem, saveCart } from "./cart";
+import { getSession } from "./auth";
 import { addons, doughNames, MAX_LINE_QTY } from "./menu";
 import { hasPreviousOrders } from "./orders";
-import { mutateDb, readDb } from "./store";
+import { getProducts } from "./products-db";
 import type { CartItem, PizzaRecipeInput } from "./types";
 import { describePromo, findPromo } from "./promos";
 
@@ -30,13 +29,16 @@ function sanitizeNames(list: unknown): string[] {
   return list.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 40)).slice(0, 20);
 }
 
-function addLine(cartId: string, line: CartItem) {
-  mutateDb((db) => {
-    const cart = (db.carts[cartId] ??= { items: [] });
-    const same = cart.items.find((i) => i.key === line.key);
-    if (same) same.quantity = Math.min(same.quantity + line.quantity, MAX_LINE_QTY);
-    else cart.items.push(line);
-  });
+const MAX_LINES = 30;
+
+async function addLine(cartId: string, line: CartItem): Promise<boolean> {
+  const cart = await loadCart(cartId);
+  const same = cart.items.find((i) => i.key === line.key);
+  if (same) same.quantity = Math.min(same.quantity + line.quantity, MAX_LINE_QTY);
+  else if (cart.items.length >= MAX_LINES) return false;
+  else cart.items.push(line);
+  await saveCart(cartId, cart);
+  return true;
 }
 
 export async function addToCart(input: {
@@ -46,7 +48,7 @@ export async function addToCart(input: {
   extras?: string[];
   removed?: string[];
 }): Promise<{ ok: boolean }> {
-  const product = products.find((p) => p.id === input.productId);
+  const product = (await getProducts()).find((p) => p.id === String(input.productId));
   if (!product || !product.isAvailable) return { ok: false };
 
   const hasSizes = Boolean(product.sizes?.length);
@@ -60,7 +62,7 @@ export async function addToCart(input: {
   const removed = hasSizes ? sanitizeNames(input.removed).sort() : [];
 
   const key = [product.id, size ?? "", dough ?? "", extras.join("+"), removed.join("+")].join("|");
-  addLine(await ensureCartId(), {
+  const ok = await addLine(await ensureCartId(), {
     key,
     kind: "product",
     productId: product.id,
@@ -71,7 +73,7 @@ export async function addToCart(input: {
     quantity: 1,
   });
   done();
-  return { ok: true };
+  return { ok };
 }
 
 export async function addCustomPizza(recipe: PizzaRecipeInput): Promise<{ ok: boolean; price?: number }> {
@@ -85,12 +87,12 @@ export async function addCustomPizza(recipe: PizzaRecipeInput): Promise<{ ok: bo
   if (!isValidRecipe(clean)) return { ok: false };
 
   const item: CartItem = { key: `custom|${randomUUID()}`, kind: "custom", recipe: clean, quantity: 1 };
-  const priced = priceItem(item);
+  const priced = priceItem(item, []);
   if (!priced) return { ok: false };
 
-  addLine(await ensureCartId(), item);
+  const ok = await addLine(await ensureCartId(), item);
   done();
-  return { ok: true, price: priced.unitPrice };
+  return { ok, price: priced.unitPrice };
 }
 
 export async function changeQuantity(formData: FormData) {
@@ -98,14 +100,12 @@ export async function changeQuantity(formData: FormData) {
   if (!id) return;
   const key = String(formData.get("key"));
   const delta = Number(formData.get("delta")) > 0 ? 1 : -1;
-  mutateDb((db) => {
-    const cart = db.carts[id];
-    if (!cart) return;
-    const line = cart.items.find((i) => i.key === key);
-    if (!line) return;
-    line.quantity = Math.min(line.quantity + delta, MAX_LINE_QTY);
-    if (line.quantity < 1) cart.items = cart.items.filter((i) => i.key !== key);
-  });
+  const cart = await loadCart(id);
+  const line = cart.items.find((i) => i.key === key);
+  if (!line) return;
+  line.quantity = Math.min(line.quantity + delta, MAX_LINE_QTY);
+  if (line.quantity < 1) cart.items = cart.items.filter((i) => i.key !== key);
+  await saveCart(id, cart);
   done();
 }
 
@@ -113,10 +113,9 @@ export async function removeFromCart(formData: FormData) {
   const id = await getCartId();
   if (!id) return;
   const key = String(formData.get("key"));
-  mutateDb((db) => {
-    const cart = db.carts[id];
-    if (cart) cart.items = cart.items.filter((i) => i.key !== key);
-  });
+  const cart = await loadCart(id);
+  cart.items = cart.items.filter((i) => i.key !== key);
+  await saveCart(id, cart);
   done();
 }
 
@@ -124,10 +123,10 @@ export async function applyPromo(_prev: { message: string; ok: boolean }, formDa
   const id = await getCartId();
   const code = String(formData.get("code") ?? "").trim().toUpperCase();
   if (!id) return { ok: false, message: "Корзина пуста" };
+  const cart = await loadCart(id);
   if (!code) {
-    mutateDb((db) => {
-      if (db.carts[id]) delete db.carts[id].promo;
-    });
+    delete cart.promo;
+    await saveCart(id, cart);
     done();
     return { ok: true, message: "Промокод убран" };
   }
@@ -135,18 +134,14 @@ export async function applyPromo(_prev: { message: string; ok: boolean }, formDa
   if (!promo) return { ok: false, message: "Такого промокода нет" };
 
   const { user } = await getSession();
-  const prev = user ? hasPreviousOrders(user.id) : false;
-  const subtotal = readDb((db) => {
-    const cart = db.carts[id];
-    if (!cart) return 0;
-    return cart.items.reduce((sum, i) => sum + (priceItem(i)?.unitPrice ?? 0) * i.quantity, 0);
-  });
+  const prev = user ? await hasPreviousOrders(user.id) : false;
+  const catalog = await getProducts();
+  const subtotal = cart.items.reduce((sum, i) => sum + (priceItem(i, catalog)?.unitPrice ?? 0) * i.quantity, 0);
   const check = await calcDiscount(code, subtotal, prev);
   if (check.error) return { ok: false, message: check.error };
 
-  mutateDb((db) => {
-    if (db.carts[id]) db.carts[id].promo = code;
-  });
+  cart.promo = code;
+  await saveCart(id, cart);
   done();
   return { ok: true, message: `Применён: ${describePromo(promo)}` };
 }

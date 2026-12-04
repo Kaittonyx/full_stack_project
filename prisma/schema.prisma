@@ -43,6 +43,8 @@ model Review {
   rating     Int
   comment    String   @default("")
   createdAt  DateTime @default(now())
+
+  @@index([orderId])
 }
 
 model Order {
@@ -59,7 +61,12 @@ model Order {
   address        String
   addressComment String   @default("")
   comment        String   @default("")
+  requestId      String?  @unique // защита от двойной отправки формы заказа
   createdAt      DateTime @default(now())
+
+  @@index([customerId])
+  @@index([status])
+  @@index([courierId])
 }
 
 model Cart {
@@ -91,5 +98,18 @@ model User {
   phone        String  @default("")
   role         String       // "customer" | "cook" | "courier" | "manager" | "admin"
   addresses    Json    @default("[]")  // как в users.json
-  passwordHash String?      // понадобится для настоящего входа
+  passwordHash String?      // scrypt: "соль:хеш"
+  status       String  @default("working") // для сотрудников: working | vacation | sick_leave | dismissed
+  createdAt    DateTime @default(now())
+}
+
+// Журнал аудита: кто, когда и что сделал (вход, смена ролей, меню, промокоды, заказы)
+model AuditLog {
+  id      String   @id @default(cuid())
+  at      DateTime @default(now())
+  actorId String?
+  action  String
+  details String   @default("")
+
+  @@index([at])
 }

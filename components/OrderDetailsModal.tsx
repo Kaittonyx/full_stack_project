@@ -1,11 +1,14 @@
 
 import ModalButton from "@/components/ModalButton";
 import StatusBadge from "@/components/StatusBadge";
-import { getUser, itemsTotal } from "@/lib/data";
+import { itemsTotal } from "@/lib/data";
+import { getUserMap } from "@/lib/users";
 import { formatDate, formatPrice, formatTime } from "@/lib/labels";
 import type { Order } from "@/lib/types";
 
-export default function OrderDetailsModal({ order }: { order: Order }) {
+export default async function OrderDetailsModal({ order }: { order: Order }) {
+    const people = await getUserMap();
+    const getUser = (id: string | null | undefined) => (id ? people.get(id) : undefined);
     const customer = getUser(order.customerId);
     const courier = getUser(order.courierId);
     const history = order.history ?? [];

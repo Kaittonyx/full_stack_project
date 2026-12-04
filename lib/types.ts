@@ -55,6 +55,7 @@ export interface User {
   role: Exclude<Role, "guest">;
   status?: EmployeeStatus;
   addresses?: Address[];
+  createdAt?: string;
 }
 
 export type EmployeeStatus = "working" | "vacation" | "sick_leave" | "dismissed";

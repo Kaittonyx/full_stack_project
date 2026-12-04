@@ -1,8 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
-const DIR = join(process.cwd(), ".data");
-const FILE = join(DIR, "reviews.json");
+import { cache } from "react";
+import { prisma } from "./prisma";
 
 export interface Review {
     id: string;
@@ -18,39 +15,48 @@ export interface Review {
 
 const isDish = (r: Review) => r.kind !== "delivery";
 
-function read(): Review[] {
-    try {
-        if (!existsSync(FILE)) return [];
-        return JSON.parse(readFileSync(FILE, "utf-8")) as Review[];
-    } catch {
-        return [];
-    }
+type Row = Awaited<ReturnType<typeof prisma.review.findMany>>[number];
+
+function toReview(row: Row): Review {
+    return {
+        id: row.id,
+        orderId: row.orderId,
+        customerId: row.customerId,
+        kind: row.kind === "delivery" ? "delivery" : "dish",
+        dish: row.dish,
+        courierId: row.courierId,
+        rating: row.rating,
+        comment: row.comment,
+        createdAt: row.createdAt.toISOString(),
+    };
 }
 
-function write(list: Review[]) {
-    mkdirSync(DIR, { recursive: true });
-    writeFileSync(FILE, JSON.stringify(list, null, 2), "utf-8");
+// Все отзывы, один запрос к базе на страницу
+export const getReviews = cache(async (): Promise<Review[]> => {
+    const rows = await prisma.review.findMany({ orderBy: { createdAt: "asc" } });
+    return rows.map(toReview);
+});
+
+export async function hasReviewForOrder(orderId: string): Promise<boolean> {
+    return (await prisma.review.count({ where: { orderId } })) > 0;
 }
 
-export function getReviews(): Review[] {
-    return read();
-}
-
-export function hasReviewForOrder(orderId: string): boolean {
-    return read().some((r) => r.orderId === orderId);
-}
-
-export function addReviews(items: Omit<Review, "id" | "createdAt">[]): void {
-    const list = read();
-    const now = new Date().toISOString();
-    items.forEach((item, i) => {
-        list.push({ ...item, id: `r-${Date.now()}-${i}`, createdAt: now });
+export async function addReviews(items: Omit<Review, "id" | "createdAt">[]): Promise<void> {
+    await prisma.review.createMany({
+        data: items.map((i) => ({
+            orderId: i.orderId,
+            customerId: i.customerId,
+            kind: i.kind ?? "dish",
+            dish: i.dish,
+            courierId: i.courierId ?? null,
+            rating: i.rating,
+            comment: i.comment,
+        })),
     });
-    write(list);
 }
 
-export function ratingFor(dish: string): { avg: number; count: number } {
-    const own = read().filter((r) => isDish(r) && r.dish === dish);
+export async function ratingFor(dish: string): Promise<{ avg: number; count: number }> {
+    const own = (await getReviews()).filter((r) => isDish(r) && r.dish === dish);
     if (own.length === 0) return { avg: 0, count: 0 };
     const sum = own.reduce((s, r) => s + r.rating, 0);
     return { avg: sum / own.length, count: own.length };
@@ -74,8 +80,8 @@ export type RatingsReport = {
     }[];
 };
 
-export function buildRatingsReport(courierName: (id: string) => string): RatingsReport {
-    const all = read();
+export async function buildRatingsReport(courierName: (id: string) => string): Promise<RatingsReport> {
+    const all = await getReviews();
     const dishRows = all.filter(isDish);
     const deliveryRows = all.filter((r) => r.kind === "delivery");
 
@@ -132,6 +138,6 @@ export function buildRatingsReport(courierName: (id: string) => string): Ratings
         latest,
     };
 }
-export function getReviewsByOrder(orderId: string): Review[] {
-    return read().filter((r) => r.orderId === orderId);
+export async function getReviewsByOrder(orderId: string): Promise<Review[]> {
+    return (await getReviews()).filter((r) => r.orderId === orderId);
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { saveAddress, updateContacts, type FormState } from "@/lib/profile-actions";
+import { changePassword, saveAddress, updateContacts, type FormState } from "@/lib/profile-actions";
 import type { Address } from "@/lib/types";
 
 const initial: FormState = { ok: false, message: "" };
@@ -69,6 +69,26 @@ export function AddressForm({ address }: { address?: Address }) {
       {state.message && !state.ok && <p className="form-error">{state.message}</p>}
       <button type="submit" className="btn btn-primary" disabled={pending}>
         {pending ? "Сохраняем…" : "Сохранить адрес"}
+      </button>
+    </form>
+  );
+}
+export function PasswordForm() {
+  const [state, action, pending] = useActionState(changePassword, initial);
+
+  return (
+    <form action={action} className="dialog-form">
+      <label>
+        Текущий пароль
+        <input className="input" name="current" type="password" autoComplete="current-password" required />
+      </label>
+      <label>
+        Новый пароль
+        <input className="input" name="next" type="password" autoComplete="new-password" placeholder="От 8 символов, буквы и цифры" required />
+      </label>
+      {state.message && <p className={state.ok ? "form-ok" : "form-error"}>{state.message}</p>}
+      <button type="submit" className="btn btn-primary" disabled={pending}>
+        {pending ? "Сохраняем…" : "Сменить пароль"}
       </button>
     </form>
   );

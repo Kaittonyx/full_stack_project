@@ -4,7 +4,7 @@ import StatusBadge from "@/components/StatusBadge";
 import { categories, promos } from "@/lib/data";
 import { getProducts } from "@/lib/products-db";
 import { getOrdersByCustomer } from "@/lib/orders";
-import { getSession } from "@/lib/demo-session";
+import { getSession } from "@/lib/auth";
 import { roleHome, roleLabels } from "@/lib/permissions";
 import { formatTime } from "@/lib/labels";
 import {
@@ -13,23 +13,27 @@ import {
   Clock3,
   MapPin,
   CreditCard,
-  Truck,
+  Star,
   Gift,
   Flame,
   Percent,
 } from "lucide-react";
 
 import CategoryIcon from "@/components/CategoryIcon";
+import { buildRatingsReport } from "@/lib/reviews";
+import { plural } from "@/lib/plural";
 
 const promoIcons = [Gift, Percent, Flame];
 export default async function HomePage() {
   const products = await getProducts();
   const { role, user } = await getSession();
   const popular = products.filter((p) => p.isPopular).slice(0, 4);
+  const ratings = await buildRatingsReport(() => "");
+  const heroImage = products.find((p) => p.id === "p-pepperoni")?.image ?? popular[0]?.image;
   const isStaff = role !== "guest" && role !== "customer";
   const activeOrder =
     role === "customer"
-      ? getOrdersByCustomer(user?.id ?? "").find(
+      ? (await getOrdersByCustomer(user?.id ?? "")).find(
           (o) => !["DELIVERED", "CANCELLED"].includes(o.status),
         )
       : undefined;
@@ -58,8 +62,27 @@ export default async function HomePage() {
               </Link>
             </div>
           </div>
-          <div className="hero-art" aria-hidden="true">
-            <Pizza size={120} strokeWidth={1.3} />
+          <div className="hero-visual" aria-hidden="true">
+            <div className="hero-glow" />
+            {heroImage ? <img src={heroImage} alt="" className="hero-pizza" /> : <Pizza size={160} strokeWidth={1.2} />}
+            {ratings.dishCount > 0 && (
+              <div className="hero-badge hero-badge-rating">
+                <Star size={18} fill="currentColor" />
+                <span>
+                  <strong>{ratings.dishAvg.toFixed(1)}</strong>
+                  <small>
+                    {ratings.dishCount} {plural(ratings.dishCount, "оценка", "оценки", "оценок")}
+                  </small>
+                </span>
+              </div>
+            )}
+            <div className="hero-badge hero-badge-time">
+              <Clock3 size={18} />
+              <span>
+                <strong>40 мин</strong>
+                <small>до двери</small>
+              </span>
+            </div>
           </div>
         </div>
       </section>

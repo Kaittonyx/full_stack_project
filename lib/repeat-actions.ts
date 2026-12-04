@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { addToCart } from "@/lib/cart-actions";
-import { products } from "@/lib/data";
-import { getSession } from "@/lib/demo-session";
+import { getProducts } from "@/lib/products-db";
+import { getSession } from "@/lib/auth";
 import { addons, doughNames, MAX_LINE_QTY } from "@/lib/menu";
-import { getOrders } from "@/lib/orders";
+import { getOrder } from "@/lib/orders";
 import type { OrderItem } from "@/lib/types";
 
 function parseDetails(details?: string) {
@@ -23,7 +23,7 @@ function parseDetails(details?: string) {
 }
 
 async function addItem(item: OrderItem): Promise<boolean> {
-    const product = products.find((p) => p.name === item.name);
+    const product = (await getProducts()).find((p) => p.name === item.name);
     if (!product || !product.isAvailable) return false;
 
     const { dough, extras, removed } = parseDetails(item.details);
@@ -41,7 +41,8 @@ async function addItem(item: OrderItem): Promise<boolean> {
 async function myOrder(orderId: string) {
     const { role, user } = await getSession();
     if (role !== "customer" || !user) return null;
-    return getOrders().find((o) => o.id === orderId && o.customerId === user.id) ?? null;
+    const order = await getOrder(orderId);
+    return order && order.customerId === user.id ? order : null;
 }
 
 export async function repeatOrder(formData: FormData) {

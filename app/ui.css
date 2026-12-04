@@ -1394,3 +1394,207 @@ select.select,
     grid-template-columns: 1fr;
   }
 }
+/* ===== Главная: большая пицца на первом экране ===== */
+
+.hero-visual {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(420px, 90vw);
+  aspect-ratio: 1;
+  justify-self: center;
+}
+
+.hero-glow {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(232, 74, 39, 0.35), transparent 70%);
+  filter: blur(20px);
+}
+
+.hero-pizza {
+  position: relative;
+  width: 92%;
+  clip-path: circle(47% at 50% 50%); /* срезаем белый фон картинки по краю */
+  filter: drop-shadow(0 24px 40px rgba(60, 20, 5, 0.35));
+  animation: hero-spin 60s linear infinite;
+}
+
+.hero-badge {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.14);
+  animation: hero-float 5s ease-in-out infinite;
+}
+
+.hero-badge span {
+  display: grid;
+  line-height: 1.15;
+}
+
+.hero-badge small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.hero-badge-rating {
+  top: 10%;
+  left: -4%;
+  color: var(--accent);
+}
+
+.hero-badge-rating strong {
+  color: var(--ink);
+}
+
+.hero-badge-time {
+  right: -2%;
+  bottom: 12%;
+  color: var(--brand);
+  animation-delay: -2.5s;
+}
+
+.hero-badge-time strong {
+  color: var(--ink);
+}
+
+@keyframes hero-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hero-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-pizza,
+  .hero-badge {
+    animation: none;
+  }
+}
+
+/* ===== Вход и регистрация ===== */
+
+.auth-wrap {
+  display: grid;
+  place-items: center;
+  min-height: calc(100vh - 220px);
+  padding: 40px 16px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 32px;
+}
+
+.auth-head {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.auth-head h1 {
+  font-size: 1.7rem;
+}
+
+.auth-logo {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.pwd {
+  position: relative;
+}
+
+.pwd .input {
+  width: 100%;
+  padding-right: 46px;
+}
+
+.pwd-toggle {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  display: inline-flex;
+  padding: 4px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  transform: translateY(-50%);
+}
+
+.pwd-toggle:hover {
+  color: var(--brand);
+}
+
+.link {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.demo-accounts {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+}
+
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.demo-chip {
+  display: grid;
+  gap: 2px;
+  padding: 10px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.demo-chip:hover:not(:disabled) {
+  border-color: var(--brand);
+  transform: translateY(-2px);
+}
+
+.demo-role {
+  font-weight: 800;
+}
+
+.logout-btn {
+  width: 40px;
+  height: 40px;
+}
+
+.logout-btn:hover {
+  transform: none;
+}

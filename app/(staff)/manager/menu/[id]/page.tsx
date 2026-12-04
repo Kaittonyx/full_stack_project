@@ -6,7 +6,7 @@ import CategoryIcon from "@/components/CategoryIcon";
 import DeleteProductModal from "@/components/DeleteProductModal";
 import ProductEditModal from "@/components/ProductEditModal";
 import { categories } from "@/lib/data";
-import { getSession } from "@/lib/demo-session";
+import { getSession } from "@/lib/auth";
 import { formatDate, formatPrice, formatTime } from "@/lib/labels";
 import { getOrders } from "@/lib/orders";
 import { canAccess, routeRoles } from "@/lib/permissions";
@@ -28,7 +28,7 @@ export default async function ProductDetailsPage({ params }: { params: Params })
 
     const category = categories.find((c) => c.id === product.categoryId);
 
-    const sales = getOrders()
+    const sales = (await getOrders())
         .filter((o) => o.status !== "CANCELLED")
         .flatMap((o) =>
             o.items.filter((i) => i.name === product.name).map((i) => ({ order: o, item: i })),

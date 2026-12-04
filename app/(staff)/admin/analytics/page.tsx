@@ -3,8 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import AccessDenied from "@/components/AccessDenied";
 import { SalesDetails, type Tab } from "@/components/SalesDetailsModal";
 import { toFlat } from "@/lib/analytics";
-import { getUser } from "@/lib/data";
-import { getSession } from "@/lib/demo-session";
+import { getUserMap } from "@/lib/users";
+import { getSession } from "@/lib/auth";
 import { getOrders } from "@/lib/orders";
 import { canAccess, routeRoles } from "@/lib/permissions";
 import { buildRatingsReport } from "@/lib/reviews";
@@ -16,6 +16,8 @@ export const metadata = { title: "Аналитика" };
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: SearchParams }) {
   const { role } = await getSession();
+  const people = await getUserMap();
+  const getUser = (id?: string | null) => (id ? people.get(id) : undefined);
   if (!canAccess(role, "/admin/analytics")) {
     return <AccessDenied allowed={routeRoles["/admin/analytics"]} />;
   }
@@ -23,8 +25,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Se
   const { tab } = await searchParams;
   const initialTab = TAB_IDS.find((t) => t === tab) ?? "overview";
 
-  const flat = toFlat(getOrders());
-  const ratings = buildRatingsReport((id) => getUser(id)?.name ?? "Курьер");
+  const flat = toFlat(await getOrders());
+  const ratings = await buildRatingsReport((id) => getUser(id)?.name ?? "Курьер");
 
   return (
     <>

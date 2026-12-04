@@ -7,6 +7,8 @@ import type { Address } from "@/lib/types";
 
 export default function CheckoutForm({ addresses }: { addresses: Address[] }) {
   const [state, action, pending] = useActionState(placeOrder, {});
+  // Один ключ на эту форму: если её отправят дважды, сервер создаст только один заказ
+  const [requestId] = useState(() => crypto.randomUUID());
   const [address, setAddress] = useState(addresses[0]?.line ?? "");
   const [addressComment, setAddressComment] = useState(addresses[0]?.comment ?? "");
 
@@ -19,6 +21,7 @@ export default function CheckoutForm({ addresses }: { addresses: Address[] }) {
 
   return (
     <form action={action} className="card stack">
+      <input type="hidden" name="requestId" value={requestId} />
       <h3>Доставка</h3>
 
       {addresses.length > 0 && (

@@ -1,19 +1,21 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/demo-session";
+import { audit } from "@/lib/audit";
+import { getSession } from "@/lib/auth";
 import { canAccess } from "@/lib/permissions";
 import { createPromo, deletePromo, setPromoActive } from "@/lib/promos";
 
 export type PromoFormState = { ok: boolean; message: string };
 
-async function allowed(): Promise<boolean> {
-    const { role } = await getSession();
-    return canAccess(role, "/admin");
+async function allowed(): Promise<string | null> {
+    const { role, user } = await getSession();
+    return user && canAccess(role, "/admin") ? user.id : null;
 }
 
 export async function createPromoAction(_prev: PromoFormState, formData: FormData): Promise<PromoFormState> {
-    if (!(await allowed())) return { ok: false, message: "Нет доступа" };
+    const actor = await allowed();
+    if (!actor) return { ok: false, message: "Нет доступа" };
 
     const result = await createPromo({
         code: String(formData.get("code") ?? ""),
@@ -27,18 +29,23 @@ export async function createPromoAction(_prev: PromoFormState, formData: FormDat
 
     if (!result.ok) return { ok: false, message: result.error };
 
+    await audit(actor, "Создал промокод", String(formData.get("code") ?? "").toUpperCase());
     revalidatePath("/", "layout");
     return { ok: true, message: "Промокод создан" };
 }
 
 export async function togglePromoAction(formData: FormData) {
-    if (!(await allowed())) return;
+    const actor = await allowed();
+    if (!actor) return;
     await setPromoActive(String(formData.get("code") ?? ""), formData.get("active") === "on");
+    await audit(actor, formData.get("active") === "on" ? "Включил промокод" : "Отключил промокод", String(formData.get("code") ?? ""));
     revalidatePath("/", "layout");
 }
 
 export async function deletePromoAction(formData: FormData) {
-    if (!(await allowed())) return;
+    const actor = await allowed();
+    if (!actor) return;
     await deletePromo(String(formData.get("code") ?? ""));
+    await audit(actor, "Удалил промокод", String(formData.get("code") ?? ""));
     revalidatePath("/", "layout");
 }

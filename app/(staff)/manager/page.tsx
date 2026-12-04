@@ -5,8 +5,9 @@ import FilterBar, { type FilterField } from "@/components/FilterBar";
 import OrderDetailsModal from "@/components/OrderDetailsModal";
 import Pagination from "@/components/Pagination";
 import StatusBadge from "@/components/StatusBadge";
-import { getUser, orderTotal, users } from "@/lib/data";
-import { getSession } from "@/lib/demo-session";
+import { orderTotal } from "@/lib/data";
+import { getUserMap, getUsers } from "@/lib/users";
+import { getSession } from "@/lib/auth";
 import { formatDate, formatPrice, formatTime } from "@/lib/labels";
 import { hrefWith, paginate, toQuery, type SP } from "@/lib/list-query";
 import { paymentMethods } from "@/lib/menu";
@@ -26,6 +27,9 @@ const VIEWS = [
 
 export default async function ManagerPage({ searchParams }: { searchParams: Promise<SP> }) {
   const { role } = await getSession();
+  const users = await getUsers();
+  const people = await getUserMap();
+  const getUser = (id?: string | null) => (id ? people.get(id) : undefined);
   if (!canAccess(role, "/manager")) {
     return <AccessDenied allowed={routeRoles["/manager"]} />;
   }
@@ -34,13 +38,13 @@ export default async function ManagerPage({ searchParams }: { searchParams: Prom
   const query = parseOrderQuery(sp);
   const current = toQuery(sp);
 
-  const all = getOrders();
+  const all = await getOrders();
   const couriers = users.filter((u) => u.role === "courier");
-  const filtered = filterOrders(all, query);
+  const filtered = filterOrders(all, query, people);
   const pageData = paginate(filtered, query.page, query.per);
 
   const counts = new Map<string, number>();
-  for (const o of filterOrders(all, query, { ignoreStatus: true })) {
+  for (const o of filterOrders(all, query, people, { ignoreStatus: true })) {
     counts.set(o.status, (counts.get(o.status) ?? 0) + 1);
   }
 

@@ -3,7 +3,7 @@ import ProductImage from "@/components/ProductImage";
 import PromoForm from "@/components/PromoForm";
 import { getStoredCart, summarize } from "@/lib/cart";
 import { changeQuantity, removeFromCart } from "@/lib/cart-actions";
-import { getSession } from "@/lib/demo-session";
+import { getSession } from "@/lib/auth";
 import { formatPrice } from "@/lib/labels";
 import { FREE_DELIVERY_FROM } from "@/lib/menu";
 import { hasPreviousOrders } from "@/lib/orders";
@@ -13,7 +13,7 @@ export const metadata = { title: "Корзина" };
 export default async function CartPage() {
   const { role, user } = await getSession();
   const cart = await getStoredCart();
-  const s = await summarize(cart, user ? hasPreviousOrders(user.id) : false);
+  const s = await summarize(cart, user ? await hasPreviousOrders(user.id) : false);
   const canOrder = role === "customer" && s.lines.length > 0 && !s.promoError;
 
   return (

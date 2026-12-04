@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import AccessDenied from "@/components/AccessDenied";
 import CheckoutForm from "@/components/CheckoutForm";
 import { getStoredCart, summarize } from "@/lib/cart";
-import { getSession } from "@/lib/demo-session";
+import { getSession } from "@/lib/auth";
 import { formatPrice } from "@/lib/labels";
 import { hasPreviousOrders } from "@/lib/orders";
 import { canAccess, routeRoles } from "@/lib/permissions";
@@ -13,7 +13,7 @@ export default async function CheckoutPage() {
     return <AccessDenied allowed={routeRoles["/checkout"]} />;
   }
 
-  const s = await summarize(await getStoredCart(), hasPreviousOrders(user.id));
+  const s = await summarize(await getStoredCart(), await hasPreviousOrders(user.id));
   if (s.lines.length === 0 || s.promoError) redirect("/cart");
 
   return (
