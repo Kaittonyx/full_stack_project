@@ -11,6 +11,7 @@ import { prisma } from "../lib/prisma";
 import { hashPassword } from "../lib/password";
 import { DEMO_PASSWORD } from "../lib/demo";
 import { SIZE_STEP_PRICE } from "../lib/menu";
+import { DEFAULT_TIERS } from "../lib/loyalty";
 
 const json = <T,>(file: string): T => JSON.parse(readFileSync(file, "utf-8")) as T;
 
@@ -234,10 +235,18 @@ async function seedOrders(products: JsonProduct[]) {
   console.log(`Демо-заказов создано: ${created}`);
 }
 
+// Уровни лояльности: если админ уже менял условия, не перезаписываем
+async function seedLoyalty() {
+  for (const t of DEFAULT_TIERS) {
+    await prisma.loyaltyTier.upsert({ where: { id: t.id }, update: {}, create: t });
+  }
+}
+
 async function main() {
   const products = await seedCatalog();
   const users = await seedUsers();
   await seedPromos();
+  await seedLoyalty();
   await seedOrders(products);
   console.log(`Готово: блюд ${products.length}, пользователей ${users.length}. Пароль тестовых аккаунтов: ${DEMO_PASSWORD}`);
 }

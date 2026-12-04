@@ -8,7 +8,9 @@ import { kitchenFinish, kitchenStart } from "@/lib/order-actions";
 import { getOrdersByStatus } from "@/lib/orders";
 import { canAccess, routeRoles } from "@/lib/permissions";
 import type { OrderStatus } from "@/lib/types";
-import { Bike, MessageSquare } from "lucide-react";
+import { Bike, MessageSquare, Zap } from "lucide-react";
+import TierBadge from "@/components/TierBadge";
+import { getTiers } from "@/lib/loyalty";
 
 export const metadata = { title: "Кухня" };
 const columns: {
@@ -31,6 +33,8 @@ export default async function KitchenPage() {
         return <AccessDenied allowed={routeRoles["/kitchen"]} />;
     }
 
+    const tiers = await getTiers();
+    const tierOf = (id?: string | null) => tiers.find((t) => t.id === id);
     const lists = await Promise.all(
     columns.map(async (col) => ({ col, list: await getOrdersByStatus(...col.statuses) })),
   );
@@ -41,7 +45,8 @@ export default async function KitchenPage() {
             <div className="page-head">
                 <h1>Кухня</h1>
                 <p className="muted">
-                    Очередь заказов. Когда вы отметите заказ готовым, курьер назначится автоматически.
+                    Очередь заказов. Приоритетные заказы (постоянные клиенты) стоят первыми. Когда вы отметите
+                    заказ готовым, курьер назначится автоматически.
                 </p>
             </div>
 
@@ -49,6 +54,7 @@ export default async function KitchenPage() {
                 options={[
                     { value: "comment", label: "С комментарием" },
                     { value: "courier", label: "Курьер назначен" },
+                    { value: "priority", label: "Приоритетные" },
                 ]}
                 searchPlaceholder="Поиск по номеру заказа или блюду"
             >
@@ -66,14 +72,23 @@ export default async function KitchenPage() {
                                 {list.map((o) => (
                                     <article
                                         key={o.id}
-                                        className="ticket"
+                                        className={`ticket${o.priority ? " ticket-priority" : ""}`}
                                         data-filter-item
-                                        data-filter={`${o.comment ? "comment " : ""}${o.courierId ? "courier" : ""}`}
+                                        data-filter={`${o.comment ? "comment " : ""}${o.courierId ? "courier " : ""}${o.priority ? "priority" : ""}`}
                                     >
                                         <div className="row-between">
                                             <strong>{o.number}</strong>
                                             <span className="muted small">с {formatTime(o.createdAt)}</span>
                                         </div>
+                                        {o.priority && (
+                                            <div className="priority-row">
+                                                <span className="priority-tag">
+                                                    <Zap size={13} aria-hidden="true" />
+                                                    Приоритет
+                                                </span>
+                                                {tierOf(o.loyaltyTier) && <TierBadge tier={tierOf(o.loyaltyTier)!} />}
+                                            </div>
+                                        )}
                                         <ul>
                                             {o.items.map((i, idx) => (
                                                 <li key={idx}>

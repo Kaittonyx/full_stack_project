@@ -89,6 +89,8 @@ export interface Order {
   comment: string;
   courierId: string | null;
   history?: StatusChange[];
+  priority?: boolean; // приоритетный заказ (уровень Gold/Platinum)
+  loyaltyTier?: string | null; // уровень клиента на момент заказа
 }
 
 // Строка корзины. Цена НЕ хранится: сервер пересчитывает её при показе и при оформлении.

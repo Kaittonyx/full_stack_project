@@ -1598,3 +1598,231 @@ select.select,
 .logout-btn:hover {
   transform: none;
 }
+
+/* ===== Программа лояльности ===== */
+
+/* Цвет каждого уровня: --tier — основной, --tier-soft — фон */
+.tier-bronze { --tier: #b06a3b; --tier-soft: #f6e6da; }
+.tier-silver { --tier: #6b7a8c; --tier-soft: #e9eef4; }
+.tier-gold { --tier: #c08a00; --tier-soft: #fbf0cf; }
+.tier-platinum { --tier: #6d4fd0; --tier-soft: #ebe5fb; }
+:root[data-theme="dark"] .tier-bronze { --tier: #e0996a; --tier-soft: #3a261a; }
+:root[data-theme="dark"] .tier-silver { --tier: #b7c3d2; --tier-soft: #2a3038; }
+:root[data-theme="dark"] .tier-gold { --tier: #f2c544; --tier-soft: #3a3016; }
+:root[data-theme="dark"] .tier-platinum { --tier: #ab95ff; --tier-soft: #2c2445; }
+
+.tier-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--tier-soft);
+  color: var(--tier);
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.tier-badge-icon {
+  width: 40px;
+  height: 40px;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--tier);
+}
+.tier-badge-lg {
+  padding: 6px 16px;
+  font-size: 1.35rem;
+}
+
+/* Плашка уровня в корзине */
+.tier-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  transition: border-color 0.2s;
+}
+.tier-strip:hover {
+  border-color: var(--brand);
+}
+.tier-note {
+  color: var(--tier, var(--brand));
+  font-weight: 700;
+}
+
+/* Главная карточка уровня клиента */
+.loyalty-hero {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 20px 32px;
+  align-items: center;
+  border: 1px solid var(--line);
+}
+.tier-bg-bronze { background: linear-gradient(135deg, #f6e6da, var(--card) 70%); }
+.tier-bg-silver { background: linear-gradient(135deg, #e9eef4, var(--card) 70%); }
+.tier-bg-gold { background: linear-gradient(135deg, #fbf0cf, var(--card) 70%); }
+.tier-bg-platinum { background: linear-gradient(135deg, #ebe5fb, var(--card) 70%); }
+:root[data-theme="dark"] .tier-bg-bronze { background: linear-gradient(135deg, #3a261a, var(--card) 70%); }
+:root[data-theme="dark"] .tier-bg-silver { background: linear-gradient(135deg, #2a3038, var(--card) 70%); }
+:root[data-theme="dark"] .tier-bg-gold { background: linear-gradient(135deg, #3a3016, var(--card) 70%); }
+:root[data-theme="dark"] .tier-bg-platinum { background: linear-gradient(135deg, #2c2445, var(--card) 70%); }
+
+.loyalty-hero-main {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.loyalty-stats {
+  display: flex;
+  gap: 32px;
+  justify-self: end;
+}
+.loyalty-stats div {
+  display: grid;
+}
+.loyalty-stats strong {
+  font-size: 1.6rem;
+  font-weight: 900;
+}
+.loyalty-progress {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+}
+
+.progress {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand), #f59e0b);
+  transition: width 0.6s ease;
+}
+.progress-sm {
+  height: 6px;
+  margin-bottom: 2px;
+}
+
+.loyalty-title {
+  margin: 32px 0 14px;
+}
+
+.tier-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+}
+.tier-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  border: 1px solid var(--line);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.tier-card.is-current {
+  border: 2px solid var(--brand);
+  box-shadow: 0 10px 30px rgba(214, 56, 31, 0.15);
+}
+.tier-card.is-locked {
+  opacity: 0.7;
+}
+.tier-perks {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.tier-perks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.tier-perks svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: #16a34a;
+}
+
+.loyalty-faq {
+  margin-top: 28px;
+}
+.loyalty-faq ul {
+  display: grid;
+  gap: 6px;
+  padding-left: 18px;
+  color: var(--muted);
+}
+
+.loyalty-admin-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  margin-bottom: 24px;
+}
+.loyalty-admin-tiles strong {
+  font-size: 1.2rem;
+  white-space: nowrap;
+}
+.header-tier {
+  display: inline-flex;
+  transition: transform 0.2s;
+}
+.header-tier:hover {
+  transform: translateY(-1px);
+}
+
+/* Приоритетные заказы на кухне и у курьера */
+.ticket-priority {
+  border: 2px solid #f59e0b;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.18);
+}
+.priority-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.priority-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.select-sm {
+  min-width: 180px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .loyalty-hero {
+    grid-template-columns: 1fr;
+  }
+  .loyalty-stats {
+    justify-self: start;
+  }
+}
+
+@media (min-width: 900px) {
+  .nav a {
+    padding: 8px 11px;
+    white-space: nowrap;
+  }
+}
+.stat-tile .tier-badge {
+  justify-self: start;
+}

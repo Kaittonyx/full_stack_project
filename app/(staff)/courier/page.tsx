@@ -9,7 +9,7 @@ import { formatDate, formatPrice, formatTime } from "@/lib/labels";
 import { courierDeliver, courierPickUp, courierTake } from "@/lib/order-actions";
 import { getOrders, getOrdersByCourier, getOrdersByStatus } from "@/lib/orders";
 import { canAccess, routeRoles } from "@/lib/permissions";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Zap } from "lucide-react";
 
 // Курьер видит только свои заказы и минимум данных клиента.
 export const metadata = { title: "Доставки" };
@@ -24,7 +24,10 @@ export default async function CourierPage() {
 
     const isCourier = role === "courier";
     const scope = isCourier ? await getOrdersByCourier(user?.id ?? "") : (await getOrders()).filter((o) => o.courierId);
-    const active = scope.filter((o) => ["ASSIGNED_TO_COURIER", "OUT_FOR_DELIVERY"].includes(o.status));
+    // Приоритетные доставки (постоянные клиенты) — сверху
+    const active = scope
+        .filter((o) => ["ASSIGNED_TO_COURIER", "OUT_FOR_DELIVERY"].includes(o.status))
+        .toSorted((a, b) => Number(b.priority ?? false) - Number(a.priority ?? false));
     const history = scope.filter((o) => o.status === "DELIVERED");
     const waiting = (await getOrdersByStatus("READY")).filter((o) => !o.courierId);
 
@@ -58,7 +61,15 @@ export default async function CourierPage() {
                         return (
                             <article key={o.id} className="card stack" data-filter-item data-filter={o.status}>
                                 <div className="row-between">
-                                    <h3>{o.number}</h3>
+                                    <h3 className="icon-row">
+                                        {o.number}
+                                        {o.priority && (
+                                            <span className="priority-tag">
+                                                <Zap size={13} aria-hidden="true" />
+                                                Приоритет
+                                            </span>
+                                        )}
+                                    </h3>
                                     <StatusBadge status={o.status} />
                                 </div>
                                 {!isCourier && courier && <div className="small muted">Курьер: {courier.name}</div>}

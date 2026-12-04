@@ -4,7 +4,9 @@ import CheckoutForm from "@/components/CheckoutForm";
 import { getStoredCart, summarize } from "@/lib/cart";
 import { getSession } from "@/lib/auth";
 import { formatPrice } from "@/lib/labels";
+import { getLoyalty } from "@/lib/loyalty";
 import { hasPreviousOrders } from "@/lib/orders";
+import TierBadge from "@/components/TierBadge";
 import { canAccess, routeRoles } from "@/lib/permissions";
 
 export default async function CheckoutPage() {
@@ -13,7 +15,8 @@ export default async function CheckoutPage() {
     return <AccessDenied allowed={routeRoles["/checkout"]} />;
   }
 
-  const s = await summarize(await getStoredCart(), await hasPreviousOrders(user.id));
+  const loyalty = await getLoyalty(user.id);
+  const s = await summarize(await getStoredCart(), await hasPreviousOrders(user.id), loyalty.tier);
   if (s.lines.length === 0 || s.promoError) redirect("/cart");
 
   return (
@@ -24,7 +27,10 @@ export default async function CheckoutPage() {
       <div className="cart-layout">
         <CheckoutForm addresses={user.addresses ?? []} />
         <aside className="card stack">
-          <h3>Состав заказа</h3>
+          <div className="row-between">
+            <h3>Состав заказа</h3>
+            <TierBadge tier={loyalty.tier} />
+          </div>
           <div className="stack" style={{ gap: 8 }}>
             {s.lines.map((l) => (
               <div key={l.item.key} className="row-between small">
@@ -39,7 +45,9 @@ export default async function CheckoutPage() {
           <div>
             {s.discount > 0 && (
               <div className="sum-row">
-                <span className="muted">Скидка</span>
+                <span className="muted">
+                  Скидка {s.discountSource === "loyalty" ? `уровня ${s.tier?.name}` : `по промокоду ${s.promo}`}
+                </span>
                 <span>−{formatPrice(s.discount)}</span>
               </div>
             )}
@@ -47,6 +55,9 @@ export default async function CheckoutPage() {
               <span className="muted">Доставка</span>
               <span>{s.deliveryFee === 0 ? "бесплатно" : formatPrice(s.deliveryFee)}</span>
             </div>
+            {loyalty.tier.priority && (
+              <p className="small tier-note">Ваш заказ приоритетный: кухня приготовит его в первую очередь.</p>
+            )}
             <div className="sum-row sum-total">
               <span>Итого</span>
               <span>{formatPrice(s.total)}</span>
