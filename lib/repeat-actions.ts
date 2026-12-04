@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { audit } from "@/lib/audit";
 import { addToCart } from "@/lib/cart-actions";
 import { getProducts } from "@/lib/products-db";
 import { getSession } from "@/lib/auth";
@@ -55,6 +56,7 @@ export async function repeatOrder(formData: FormData) {
         if (await addItem(item)) added += 1;
         else skipped += 1;
     }
+    await audit(order.customerId, "Повторил заказ", `${order.number}: добавлено ${added}, пропущено ${skipped}`);
     redirect(`/orders?added=${added}&skipped=${skipped}`);
 }
 
@@ -66,5 +68,6 @@ export async function repeatItem(formData: FormData) {
     if (!item) return;
 
     const ok = await addItem(item);
+    await audit(order.customerId, "Повторил блюдо из заказа", `${order.number}: ${item.name}`);
     redirect(`/orders?added=${ok ? 1 : 0}&skipped=${ok ? 0 : 1}`);
 }

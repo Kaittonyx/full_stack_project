@@ -62,6 +62,7 @@ export async function saveAddress(_prev: FormState, formData: FormData): Promise
     : [...list, { id: `a-${Date.now()}`, label, line, comment }];
 
   await updateAddresses(user.id, next);
+  await audit(user.id, id ? "Изменил адрес" : "Добавил адрес", label);
   revalidatePath("/", "layout");
   return { ok: true, message: "Адрес сохранён" };
 }
@@ -72,5 +73,6 @@ export async function deleteAddress(formData: FormData) {
 
   const id = String(formData.get("id") ?? "");
   await updateAddresses(user.id, (user.addresses ?? []).filter((a) => a.id !== id));
+  await audit(user.id, "Удалил адрес", (user.addresses ?? []).find((a) => a.id === id)?.label ?? "");
   revalidatePath("/", "layout");
 }

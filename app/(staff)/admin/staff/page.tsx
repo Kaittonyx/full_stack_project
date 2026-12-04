@@ -1,3 +1,4 @@
+import Link from "next/link";
 import AccessDenied from "@/components/AccessDenied";
 import { Pencil, UserPlus } from "lucide-react";
 import ListFilters from "@/components/ListFilters";
@@ -142,7 +143,9 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                     <td>
                       <span className="icon-row">
                         <span className="avatar">{u.name[0]}</span>
-                        <strong>{u.name}</strong>
+                        <Link href={`/admin/staff/${u.id}`}>
+                          <strong>{u.name}</strong>
+                        </Link>
                       </span>
                     </td>
                     <td>
