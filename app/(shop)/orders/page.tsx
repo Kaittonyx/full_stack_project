@@ -7,32 +7,39 @@ import OrderProgress from "@/components/OrderProgress";
 import ReviewOrderModal from "@/components/ReviewOrderModal";
 import StarRating from "@/components/StarRating";
 import StatusBadge from "@/components/StatusBadge";
-import { getUser, orderTotal, products as menuProducts } from "@/lib/data";
-import { getSession } from "@/lib/demo-session";
+import { orderTotal } from "@/lib/data";
+import { getUserMap } from "@/lib/users";
+import { getSession } from "@/lib/auth";
 import { formatDate, formatPrice, formatTime } from "@/lib/labels";
 import { cancelMyOrder } from "@/lib/order-actions";
 import { getOrdersByCustomer } from "@/lib/orders";
 import { canAccess, routeRoles } from "@/lib/permissions";
 import { getProducts } from "@/lib/products-db";
 import { repeatItem, repeatOrder } from "@/lib/repeat-actions";
-import { getReviewsByOrder } from "@/lib/reviews";
+import { getReviews, type Review } from "@/lib/reviews";
 
 type SearchParams = Promise<{ placed?: string; added?: string; skipped?: string }>;
 
 export const metadata = { title: "Мои заказы" };
 export default async function OrdersPage({ searchParams }: { searchParams: SearchParams }) {
     const { role, user } = await getSession();
+  const people = await getUserMap();
+  const getUser = (id?: string | null) => (id ? people.get(id) : undefined);
     if (!user || !canAccess(role, "/orders")) {
         return <AccessDenied allowed={routeRoles["/orders"]} />;
     }
 
     const { placed, added, skipped } = await searchParams;
-    const orders = getOrdersByCustomer(user.id);
+    const orders = await getOrdersByCustomer(user.id);
 
-    const imageByName = new Map((await getProducts()).map((p) => [p.name, p.image]));
-    const repeatable = new Set(menuProducts.filter((p) => p.isAvailable).map((p) => p.name));
+    const menu = await getProducts();
+    const imageByName = new Map(menu.map((p) => [p.name, p.image]));
+    const repeatable = new Set(menu.filter((p) => p.isAvailable).map((p) => p.name));
 
-    return (
+    const reviewsByOrder = new Map<string, Review[]>();
+  for (const r of await getReviews()) reviewsByOrder.set(r.orderId, [...(reviewsByOrder.get(r.orderId) ?? []), r]);
+
+  return (
         <div className="container section">
             <AutoRefresh seconds={5} />
             <div className="page-head">
@@ -80,7 +87,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
                     <div className="stack" style={{ gap: 16 }}>
                         {orders.map((o) => {
                             const courier = getUser(o.courierId);
-                            const reviews = getReviewsByOrder(o.id);
+                            const reviews = reviewsByOrder.get(o.id) ?? [];
                             const dishReviews = reviews.filter((r) => r.kind !== "delivery");
                             const deliveryReview = reviews.find((r) => r.kind === "delivery");
                             const ratingByDish = new Map(dishReviews.map((r) => [r.dish, r.rating]));

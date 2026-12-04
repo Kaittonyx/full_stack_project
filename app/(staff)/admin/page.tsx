@@ -13,8 +13,8 @@ import {
 } from "lucide-react";
 import AccessDenied from "@/components/AccessDenied";
 import { addDays, buildSalesReport, lastDays, toFlat, todayKey } from "@/lib/analytics";
-import { getUser } from "@/lib/data";
-import { getSession } from "@/lib/demo-session";
+import { getUserMap } from "@/lib/users";
+import { getSession } from "@/lib/auth";
 import { formatPrice } from "@/lib/labels";
 import { plural } from "@/lib/plural";
 import { getOrders } from "@/lib/orders";
@@ -35,13 +35,15 @@ export const metadata = { title: "Сводка" };
 
 export default async function AdminPage() {
   const { role, user } = await getSession();
+  const people = await getUserMap();
+  const getUser = (id?: string | null) => (id ? people.get(id) : undefined);
 
   if (!canAccess(role, "/admin")) {
     return <AccessDenied allowed={routeRoles["/admin"]} />;
   }
 
   const [products, promos] = await Promise.all([getProducts(), getPromos()]);
-  const orders = getOrders();
+  const orders = await getOrders();
   const flat = toFlat(orders);
   const today = todayKey();
   const todayReport = buildSalesReport(flat, today, today);
@@ -49,7 +51,7 @@ export default async function AdminPage() {
   const weekRange = lastDays(7);
   const week = buildSalesReport(flat, weekRange.from, weekRange.to);
   const weekMax = Math.max(1, ...week.series.map((day) => day.revenue));
-  const ratings = buildRatingsReport((id) => getUser(id)?.name ?? "Курьер");
+  const ratings = await buildRatingsReport((id) => getUser(id)?.name ?? "Курьер");
 
   const delta =
     yesterdayReport.revenue > 0

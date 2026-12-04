@@ -1,17 +1,12 @@
 import Link from "next/link";
 import NavIcon from "@/components/NavIcon";
 import type { NavLink } from "@/lib/permissions";
-import { getSession } from "@/lib/demo-session";
+import { getSession } from "@/lib/auth";
 import { getCartCount } from "@/lib/cart";
 import { roleHome, roleLabels } from "@/lib/permissions";
 import ThemeToggle from "./ThemeToggle";
-import {
-    Pizza,
-    ShoppingCart,
-    UserRound,
-    LogIn,
-    UserPlus, UserCircle,
-} from "lucide-react";
+import { LogIn, LogOut, Pizza, ShoppingCart, UserPlus, UserRound } from "lucide-react";
+import { logout } from "@/lib/auth-actions";
 
 export default async function Header() {
   const { role, user } = await getSession();
@@ -65,6 +60,13 @@ export default async function Header() {
               </span>
               {user.name.split(" ")[0]}
             </Link>
+          ) : null}
+          {user ? (
+            <form action={logout}>
+              <button type="submit" className="icon-btn logout-btn" title="Выйти" aria-label="Выйти из аккаунта">
+                <LogOut size={17} />
+              </button>
+            </form>
           ) : (
             <>
               <Link href="/login" className="btn btn-ghost btn-sm">

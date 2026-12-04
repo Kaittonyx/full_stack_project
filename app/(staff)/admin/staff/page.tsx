@@ -1,7 +1,10 @@
 import AccessDenied from "@/components/AccessDenied";
+import { Pencil, UserPlus } from "lucide-react";
 import ListFilters from "@/components/ListFilters";
-import { users } from "@/lib/data";
-import { getSession } from "@/lib/demo-session";
+import ModalButton from "@/components/ModalButton";
+import { EmployeeCreateForm, EmployeeEditForm } from "@/components/StaffForms";
+import { getUsers } from "@/lib/users";
+import { getSession } from "@/lib/auth";
 import { canAccess, roleLabels, routeRoles } from "@/lib/permissions";
 import { str, type SP } from "@/lib/list-query";
 import type { EmployeeStatus, User } from "@/lib/types";
@@ -65,6 +68,7 @@ const statusOptions = Object.entries(staffStatusMeta).map(([value, { label }]) =
 
 export default async function StaffPage({ searchParams }: { searchParams: Promise<SP> }) {
   const { role } = await getSession();
+  const users = await getUsers();
   if (!canAccess(role, "/admin/staff")) {
     return <AccessDenied allowed={routeRoles["/admin/staff"]} />;
   }
@@ -86,8 +90,25 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <div className="page-head">
-        <h1>Сотрудники</h1>
-        <p className="muted">Всего: {staff.length}</p>
+        <div className="row-between">
+          <div>
+            <h1>Сотрудники</h1>
+            <p className="muted">Всего: {staff.length}</p>
+          </div>
+          <ModalButton
+            label={
+              <>
+                <UserPlus size={16} />
+                Новый сотрудник
+              </>
+            }
+            title="Новый сотрудник"
+            className="btn btn-primary btn-sm"
+            resetKey={String(staff.length)}
+          >
+            <EmployeeCreateForm />
+          </ModalButton>
+        </div>
       </div>
 
       <ListFilters
@@ -104,6 +125,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                 <th>Статус</th>
                 <th>Email</th>
                 <th>Телефон</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -131,6 +153,16 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                     </td>
                     <td className="small muted">{u.email}</td>
                     <td className="small">{u.phone}</td>
+                    <td className="right">
+                      <ModalButton
+                        label={<Pencil size={14} />}
+                        title={`${u.name}: роль и статус`}
+                        className="icon-btn"
+                        resetKey={`${u.role}|${status}`}
+                      >
+                        <EmployeeEditForm user={u} />
+                      </ModalButton>
+                    </td>
                   </tr>
                 );
               })}

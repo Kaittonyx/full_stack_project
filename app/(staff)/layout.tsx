@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import NavIcon from "@/components/NavIcon";
 import SidebarLink from "@/components/SidebarLink";
-import { getSession } from "@/lib/demo-session";
+import { getSession } from "@/lib/auth";
 import { roleLabels, staffNav } from "@/lib/permissions";
 
 // Общая обёртка кабинетов сотрудников: боковое меню по роли.

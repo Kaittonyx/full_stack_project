@@ -4,7 +4,6 @@ import Footer from "@/components/Footer";
 import "./globals.css";
 import "./ui.css";
 import Snow from "@/components/Snow";
-import DemoBar from "@/components/DemoBar";
 
 export const metadata: Metadata = {
 title: { default: "LINK Pizza", template: "%s · LINK Pizza" },
@@ -24,7 +23,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
       <Snow />
       <Header />
-      <DemoBar />
       <main>{children}</main>
       <Footer />
       </body>

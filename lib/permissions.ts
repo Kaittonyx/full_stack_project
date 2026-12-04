@@ -1,4 +1,4 @@
-// Роли и доступ к разделам (только для UI-демо).
+// Роли и права доступа (RBAC). Проверяются на сервере: страницы и серверные действия вызывают canAccess().
 // Реальная проверка прав будет на сервере — см. раздел 6 ТЗ.
 
 export const roles = ["guest", "customer", "cook", "courier", "manager", "admin"] as const;
@@ -33,6 +33,7 @@ export const routeRoles: Record<string, Role[]> = {
   "/admin/staff": ["admin"],
   "/admin/analytics": ["admin"],
   "/admin/promos": ["admin"],
+  "/admin/audit": ["admin"],
   "/courier": ["courier", "manager", "admin"],
   "/manager": ["manager", "admin"],
   "/manager/menu": ["manager", "admin"],
@@ -70,5 +71,6 @@ export const staffNav: Record<Role, NavLink[]> = {
     { href: "/manager/menu", label: "Меню", icon: "menu", group: "Управление" },
     { href: "/admin/staff", label: "Сотрудники", icon: "staff", group: "Управление" },
     { href: "/admin/promos", label: "Промокоды", icon: "promos", group: "Управление" },
+    { href: "/admin/audit", label: "Журнал действий", icon: "audit", group: "Управление" },
   ],
 };

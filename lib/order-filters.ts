@@ -1,8 +1,8 @@
 import { dayKeyOf, todayKey } from "./analytics";
-import { getUser, orderTotal } from "./data";
+import { orderTotal } from "./data";
 import { list, num, str, type SP } from "./list-query";
 import { isFinal } from "./orders";
-import type { Order, OrderStatus } from "./types";
+import type { Order, OrderStatus, User } from "./types";
 
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   PENDING: "Ожидает",
@@ -56,7 +56,12 @@ export function parseOrderQuery(sp: SP): OrderQuery {
 const norm = (s: string) => s.toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/\s+/g, " ").trim();
 const digits = (s: string) => s.replace(/\D/g, "");
 
-export function filterOrders(all: Order[], q: OrderQuery, opts: { ignoreStatus?: boolean } = {}): Order[] {
+export function filterOrders(
+  all: Order[],
+  q: OrderQuery,
+  people: Map<string, User>,
+  opts: { ignoreStatus?: boolean } = {},
+): Order[] {
   const today = todayKey();
   const words = norm(q.q).split(" ").filter(Boolean);
 
@@ -77,7 +82,7 @@ export function filterOrders(all: Order[], q: OrderQuery, opts: { ignoreStatus?:
     if (q.payment && o.paymentMethod !== q.payment) return false;
 
     if (words.length) {
-      const customer = getUser(o.customerId);
+      const customer = people.get(o.customerId);
       const hay = norm(
         [o.number, customer?.name, customer?.phone, o.address, o.comment, ...o.items.map((i) => i.name)]
           .filter(Boolean)

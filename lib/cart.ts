@@ -3,7 +3,9 @@
 
 import { cookies } from "next/headers";
 import { calcPrice, doughs, MAX_PER_INGREDIENT, MAX_TOTAL_PIECES, sizes } from "./builder";
-import { ingredients, products } from "./data";
+import { ingredients } from "./data";
+import { prisma } from "./prisma";
+import { getProducts } from "./products-db";
 import {
   addons,
   DELIVERY_FEE,
@@ -11,11 +13,31 @@ import {
   FREE_DELIVERY_FROM,
   SIZE_STEP_PRICE,
 } from "./menu";
-import { readDb, type StoredCart } from "./store";
-import type { CartItem, OrderItem, PizzaRecipeInput } from "./types";
+import type { CartItem, OrderItem, PizzaRecipeInput, Product } from "./types";
 import { evaluatePromo, findPromo } from "./promos";
 
 const CART_COOKIE = "cart_id";
+
+export interface StoredCart {
+  items: CartItem[];
+  promo?: string;
+}
+
+// Корзина лежит в таблице Cart, ключ — случайный id из cookie (у гостя тоже есть корзина)
+export async function loadCart(id: string): Promise<StoredCart> {
+  const row = await prisma.cart.findUnique({ where: { id } });
+  if (!row) return { items: [] };
+  return { items: (row.items as unknown as CartItem[]) ?? [], promo: row.promo ?? undefined };
+}
+
+export async function saveCart(id: string, cart: StoredCart): Promise<void> {
+  const data = { items: cart.items as object[], promo: cart.promo ?? null };
+  await prisma.cart.upsert({ where: { id }, update: data, create: { id, ...data } });
+}
+
+export async function deleteCart(id: string): Promise<void> {
+  await prisma.cart.deleteMany({ where: { id } });
+}
 
 export async function getCartId(): Promise<string | null> {
   const store = await cookies();
@@ -25,7 +47,7 @@ export async function getCartId(): Promise<string | null> {
 export async function getStoredCart(): Promise<StoredCart> {
   const id = await getCartId();
   if (!id) return { items: [] };
-  return readDb((db) => db.carts[id] ?? { items: [] });
+  return loadCart(id);
 }
 
 export async function getCartCount(): Promise<number> {
@@ -45,7 +67,8 @@ export interface PricedLine {
   emoji: string;
 }
 
-export function priceItem(item: CartItem): PricedLine | null {
+// catalog — актуальное меню из базы. Цену считает только сервер.
+export function priceItem(item: CartItem, catalog: Product[]): PricedLine | null {
   if (item.kind === "custom") {
     if (!item.recipe || !isValidRecipe(item.recipe)) return null;
     const r = item.recipe;
@@ -64,11 +87,11 @@ export function priceItem(item: CartItem): PricedLine | null {
       size: `${r.size} см`,
       details,
       unitPrice: calcPrice(r, ingredients),
-      emoji: "🎮",
+      emoji: "",
     };
   }
 
-  const product = products.find((p) => p.id === item.productId);
+  const product = catalog.find((p) => p.id === item.productId);
   if (!product || !product.isAvailable) return null;
 
   let unitPrice = product.price;
@@ -144,8 +167,9 @@ export interface CartSummary {
 }
 
 export async function summarize(cart: StoredCart, hasPreviousOrders: boolean): Promise<CartSummary> {
+  const catalog = await getProducts();
   const lines = cart.items.flatMap((i) => {
-    const l = priceItem(i);
+    const l = priceItem(i, catalog);
     return l ? [l] : [];
   });
   const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.item.quantity, 0);

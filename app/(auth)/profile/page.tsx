@@ -1,19 +1,18 @@
 import Link from "next/link";
-import { ArrowRight, Briefcase, Mail, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Briefcase, KeyRound, Mail, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import AccessDenied from "@/components/AccessDenied";
 import ModalButton from "@/components/ModalButton";
-import { AddressForm, ContactsForm } from "@/components/ProfileForms";
+import { AddressForm, ContactsForm, PasswordForm } from "@/components/ProfileForms";
 import StarRating from "@/components/StarRating";
 import StatusBadge from "@/components/StatusBadge";
 import { buildSalesReport, dayKeyOf, toFlat, todayKey } from "@/lib/analytics";
 import { orderTotal } from "@/lib/data";
-import { getSession } from "@/lib/demo-session";
+import { getSession } from "@/lib/auth";
 import { formatDate, formatPrice, formatTime } from "@/lib/labels";
 import { getOrders, getOrdersByCustomer, isFinal } from "@/lib/orders";
 import { canAccess, roleHome, roleLabels, routeRoles } from "@/lib/permissions";
 import { plural } from "@/lib/plural";
 import { deleteAddress } from "@/lib/profile-actions";
-import { getProfile } from "@/lib/profiles";
 import type { ReactNode } from "react";
 import { getReviews } from "@/lib/reviews";
 
@@ -28,14 +27,14 @@ export default async function ProfilePage() {
     return <AccessDenied allowed={routeRoles["/profile"]} />;
   }
 
-  const profile = getProfile(user);
+  const profile = user;
   const initials = profile.name
     .split(" ")
-    .map((p) => p[0])
+    .map((p: string) => p[0])
     .slice(0, 2)
     .join("");
 
-  const all = getOrders();
+  const all = await getOrders();
   const today = todayKey();
   const isToday = (iso: string) => dayKeyOf(iso) === today;
   const mine = all.flatMap((o) => (o.history ?? []).filter((h) => h.by === user.id));
@@ -44,7 +43,7 @@ export default async function ProfilePage() {
 
   let tiles: Tile[] = [];
   let extra: ReactNode = null;
-  const myOrders = role === "customer" ? getOrdersByCustomer(user.id) : [];
+  const myOrders = role === "customer" ? await getOrdersByCustomer(user.id) : [];
 
   if (role === "customer") {
     const paid = myOrders.filter((o) => o.status !== "CANCELLED");
@@ -67,7 +66,7 @@ export default async function ProfilePage() {
   }
 
   if (role === "courier") {
-    const ratings = getReviews().filter((r) => r.kind === "delivery" && r.courierId === user.id);
+    const ratings = (await getReviews()).filter((r) => r.kind === "delivery" && r.courierId === user.id);
     const avg = ratings.length ? ratings.reduce((s, r) => s + r.rating, 0) / ratings.length : 0;
     tiles = [
       { label: "Доставлено сегодня", value: String(count("DELIVERED", true)) },
@@ -121,6 +120,7 @@ export default async function ProfilePage() {
         <div className="card">
           <div className="row-between" style={{ marginBottom: 12 }}>
             <h3>Контакты</h3>
+            <div className="row" style={{ gap: 8 }}>
             <ModalButton
               label={
                 <>
@@ -133,6 +133,18 @@ export default async function ProfilePage() {
             >
               <ContactsForm email={profile.email} phone={profile.phone} />
             </ModalButton>
+            <ModalButton
+              label={
+                <>
+                  <KeyRound size={14} />
+                  Пароль
+                </>
+              }
+              title="Смена пароля"
+            >
+              <PasswordForm />
+            </ModalButton>
+            </div>
           </div>
           <div className="contact-row">
             <span className="contact-icon">

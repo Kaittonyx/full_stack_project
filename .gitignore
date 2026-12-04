@@ -43,3 +43,6 @@ next-env.d.ts
 
 /generated/
 *.db
+
+# пример переменных окружения можно коммитить
+!.env.example

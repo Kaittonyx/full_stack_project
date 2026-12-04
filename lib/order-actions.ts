@@ -3,13 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { registerPromoUse } from "./promos";
-import {
-  getCartId,
-  getStoredCart,
-  summarize,
-  toOrderItems,
-} from "./cart";
-import { getSession } from "./demo-session";
+import { audit } from "./audit";
+import { deleteCart, getCartId, getStoredCart, summarize, toOrderItems } from "./cart";
+import { getSession } from "./auth";
 import { paymentMethods } from "./menu";
 import {
   assignCourier as assignCourierDb,
@@ -26,7 +22,6 @@ import {
   type OrderResult,
 } from "./orders";
 import type { Role } from "./permissions";
-import { mutateDb } from "./store";
 
 function refresh() {
   revalidatePath("/", "layout");
@@ -42,10 +37,11 @@ function idOf(formData: FormData): string {
   return String(formData.get("id") ?? "");
 }
 
-function finish(_result: OrderResult): void {
-  // Ошибки (например, заказ уже взят другим) молча игнорируем: страница обновится
-  // и покажет актуальное состояние.
-  void _result;
+async function finish(result: Promise<OrderResult>, actorId: string, action: string): Promise<void> {
+  // Ошибки (например, заказ уже взят другим) не показываем: страница обновится
+  // и покажет актуальное состояние. Успешные действия пишем в журнал.
+  const r = await result;
+  if (r.ok) await audit(actorId, action, `${r.order.number} → ${r.order.status}`);
   refresh();
 }
 
@@ -71,11 +67,13 @@ export async function placeOrder(_prev: CheckoutState, formData: FormData): Prom
   }
 
   const cart = await getStoredCart();
-  const summary = await summarize(cart, hasPreviousOrders(user.id));
+  const summary = await summarize(cart, await hasPreviousOrders(user.id));
   if (summary.lines.length === 0) return { error: "Корзина пуста или товары больше недоступны" };
   if (summary.promoError) return { error: `Промокод: ${summary.promoError}. Уберите его в корзине.` };
 
-  createOrder({
+  const requestId = String(formData.get("requestId") ?? "").slice(0, 64) || undefined;
+  const { order, duplicate } = await createOrder({
+    requestId,
     customerId: user.id,
     items: toOrderItems(summary.lines),
     deliveryFee: summary.deliveryFee,
@@ -86,18 +84,15 @@ export async function placeOrder(_prev: CheckoutState, formData: FormData): Prom
     comment,
   });
 
-  if (cart.promo && summary.discount > 0) {
-    await registerPromoUse(cart.promo);
+  if (!duplicate) {
+    if (cart.promo && summary.discount > 0) await registerPromoUse(cart.promo);
+    await audit(user.id, "Оформил заказ", `${order.number}, ${summary.total} ₸`);
   }
 
   const cartId = await getCartId();
-  if (cartId) {
-    mutateDb((db) => {
-      delete db.carts[cartId];
-    });
-  }
+  if (cartId) await deleteCart(cartId);
   refresh();
-  redirect("/orders?placed=1");
+  redirect(`/orders?placed=${encodeURIComponent(order.number)}`);
 }
 
 export async function cancelMyOrder(formData: FormData) {
@@ -105,9 +100,9 @@ export async function cancelMyOrder(formData: FormData) {
   if (!user) return;
   const id = idOf(formData);
   // Клиент может отменить только свой заказ и только пока кухня его не взяла
-  const mine = getOrdersByCustomer(user.id).some((o) => o.id === id);
+  const mine = (await getOrdersByCustomer(user.id)).some((o) => o.id === id);
   if (!mine) return;
-  finish(cancel(id, user.id, ["PENDING", "CONFIRMED"]));
+  await finish(cancel(id, user.id, ["PENDING", "CONFIRMED"]), user.id, "Отменил свой заказ");
 }
 
 // ===== Кухня =====
@@ -115,13 +110,13 @@ export async function cancelMyOrder(formData: FormData) {
 export async function kitchenStart(formData: FormData) {
   const user = await requireRole(["cook", "manager", "admin"]);
   if (!user) return;
-  finish(startCooking(idOf(formData), user.id));
+  await finish(startCooking(idOf(formData), user.id), user.id, "Принял заказ на кухне");
 }
 
 export async function kitchenFinish(formData: FormData) {
   const user = await requireRole(["cook", "manager", "admin"]);
   if (!user) return;
-  finish(finishCooking(idOf(formData), user.id));
+  await finish(finishCooking(idOf(formData), user.id), user.id, "Отметил заказ готовым");
 }
 
 // ===== Курьер =====
@@ -129,12 +124,12 @@ export async function kitchenFinish(formData: FormData) {
 export async function courierTake(formData: FormData) {
   const user = await requireRole(["courier"]);
   if (!user) return;
-  finish(takeOrderDb(idOf(formData), user.id));
+  await finish(takeOrderDb(idOf(formData), user.id), user.id, "Взял заказ на доставку");
 }
 
 async function ownsOrder(userId: string, role: Role, orderId: string) {
   if (role !== "courier") return true; // менеджер и админ могут двигать любой заказ
-  return getOrdersByCourier(userId).some((o) => o.id === orderId);
+  return (await getOrdersByCourier(userId)).some((o) => o.id === orderId);
 }
 
 export async function courierPickUp(formData: FormData) {
@@ -142,7 +137,7 @@ export async function courierPickUp(formData: FormData) {
   if (!user) return;
   const { role } = await getSession();
   if (!(await ownsOrder(user.id, role, idOf(formData)))) return;
-  finish(pickUp(idOf(formData), user.id));
+  await finish(pickUp(idOf(formData), user.id), user.id, "Забрал заказ, выехал");
 }
 
 export async function courierDeliver(formData: FormData) {
@@ -150,7 +145,7 @@ export async function courierDeliver(formData: FormData) {
   if (!user) return;
   const { role } = await getSession();
   if (!(await ownsOrder(user.id, role, idOf(formData)))) return;
-  finish(deliver(idOf(formData), user.id));
+  await finish(deliver(idOf(formData), user.id), user.id, "Доставил заказ");
 }
 
 // ===== Менеджер / админ =====
@@ -158,11 +153,15 @@ export async function courierDeliver(formData: FormData) {
 export async function managerAssignCourier(formData: FormData) {
   const user = await requireRole(["manager", "admin"]);
   if (!user) return;
-  finish(assignCourierDb(idOf(formData), String(formData.get("courierId") ?? ""), user.id));
+  await finish(
+    assignCourierDb(idOf(formData), String(formData.get("courierId") ?? ""), user.id),
+    user.id,
+    "Назначил курьера",
+  );
 }
 
 export async function managerCancel(formData: FormData) {
   const user = await requireRole(["manager", "admin"]);
   if (!user) return;
-  finish(cancel(idOf(formData), user.id));
+  await finish(cancel(idOf(formData), user.id), user.id, "Отменил заказ");
 }

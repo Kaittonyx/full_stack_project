@@ -1,6 +1,6 @@
 import AccessDenied from "@/components/AccessDenied";
 import PromoManager from "@/components/PromoManager";
-import { getSession } from "@/lib/demo-session";
+import { getSession } from "@/lib/auth";
 import { canAccess, routeRoles } from "@/lib/permissions";
 import { getPromos } from "@/lib/promos";
 

@@ -2,8 +2,9 @@ import AccessDenied from "@/components/AccessDenied";
 import AutoRefresh from "@/components/AutoRefresh";
 import ListFilters from "@/components/ListFilters";
 import StatusBadge from "@/components/StatusBadge";
-import { getUser, orderTotal } from "@/lib/data";
-import { getSession } from "@/lib/demo-session";
+import { orderTotal } from "@/lib/data";
+import { getUserMap } from "@/lib/users";
+import { getSession } from "@/lib/auth";
 import { formatDate, formatPrice, formatTime } from "@/lib/labels";
 import { courierDeliver, courierPickUp, courierTake } from "@/lib/order-actions";
 import { getOrders, getOrdersByCourier, getOrdersByStatus } from "@/lib/orders";
@@ -14,16 +15,18 @@ import { MessageSquare } from "lucide-react";
 export const metadata = { title: "Доставки" };
 export default async function CourierPage() {
     const { role, user } = await getSession();
+  const people = await getUserMap();
+  const getUser = (id?: string | null) => (id ? people.get(id) : undefined);
 
     if (!canAccess(role, "/courier")) {
         return <AccessDenied allowed={routeRoles["/courier"]} />;
     }
 
     const isCourier = role === "courier";
-    const scope = isCourier ? getOrdersByCourier(user?.id ?? "") : getOrders().filter((o) => o.courierId);
+    const scope = isCourier ? await getOrdersByCourier(user?.id ?? "") : (await getOrders()).filter((o) => o.courierId);
     const active = scope.filter((o) => ["ASSIGNED_TO_COURIER", "OUT_FOR_DELIVERY"].includes(o.status));
     const history = scope.filter((o) => o.status === "DELIVERED");
-    const waiting = getOrdersByStatus("READY").filter((o) => !o.courierId);
+    const waiting = (await getOrdersByStatus("READY")).filter((o) => !o.courierId);
 
     return (
         <>
