@@ -6,6 +6,7 @@ import { registerPromoUse } from "./promos";
 import { audit } from "./audit";
 import { deleteCart, getCartId, getStoredCart, summarize, toOrderItems } from "./cart";
 import { getSession } from "./auth";
+import { getLoyalty } from "./loyalty";
 import { paymentMethods } from "./menu";
 import {
   assignCourier as assignCourierDb,
@@ -67,7 +68,8 @@ export async function placeOrder(_prev: CheckoutState, formData: FormData): Prom
   }
 
   const cart = await getStoredCart();
-  const summary = await summarize(cart, await hasPreviousOrders(user.id));
+  const { tier } = await getLoyalty(user.id);
+  const summary = await summarize(cart, await hasPreviousOrders(user.id), tier);
   if (summary.lines.length === 0) return { error: "Корзина пуста или товары больше недоступны" };
   if (summary.promoError) return { error: `Промокод: ${summary.promoError}. Уберите его в корзине.` };
 
@@ -82,10 +84,13 @@ export async function placeOrder(_prev: CheckoutState, formData: FormData): Prom
     address,
     addressComment,
     comment,
+    priority: tier.priority,
+    loyaltyTier: tier.id,
   });
 
   if (!duplicate) {
-    if (cart.promo && summary.discount > 0) await registerPromoUse(cart.promo);
+    // Промокод считаем использованным, только если скидка действительно пришла от него
+    if (cart.promo && summary.discountSource === "promo") await registerPromoUse(cart.promo);
     await audit(user.id, "Оформил заказ", `${order.number}, ${summary.total} ₸`);
   }
 

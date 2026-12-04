@@ -15,6 +15,8 @@ import { plural } from "@/lib/plural";
 import { deleteAddress } from "@/lib/profile-actions";
 import type { ReactNode } from "react";
 import { getReviews } from "@/lib/reviews";
+import TierBadge from "@/components/TierBadge";
+import { getLoyalty } from "@/lib/loyalty";
 
 export const metadata = { title: "Личный кабинет" };
 
@@ -44,6 +46,7 @@ export default async function ProfilePage() {
   let tiles: Tile[] = [];
   let extra: ReactNode = null;
   const myOrders = role === "customer" ? await getOrdersByCustomer(user.id) : [];
+  const loyalty = role === "customer" ? await getLoyalty(user.id) : null;
 
   if (role === "customer") {
     const paid = myOrders.filter((o) => o.status !== "CANCELLED");
@@ -105,6 +108,11 @@ export default async function ProfilePage() {
           <h1>{profile.name}</h1>
           <div className="row" style={{ gap: 8 }}>
             <span className="badge badge-red">{roleLabels[role]}</span>
+            {loyalty && (
+              <Link href="/loyalty" title="Программа лояльности">
+                <TierBadge tier={loyalty.tier} />
+              </Link>
+            )}
             {extra}
           </div>
         </div>

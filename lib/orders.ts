@@ -35,6 +35,8 @@ function toOrder(row: Row): Order {
     comment: row.comment,
     courierId: row.courierId,
     history: (row.history as unknown as StatusChange[]) ?? [],
+    priority: row.priority,
+    loyaltyTier: row.loyaltyTier,
   };
 }
 
@@ -51,10 +53,10 @@ export async function getOrder(id: string): Promise<Order | undefined> {
 }
 
 export async function getOrdersByStatus(...statuses: OrderStatus[]): Promise<Order[]> {
-  // На кухне старые заказы выше: сортируем от старых к новым
+  // На кухне сначала приоритетные заказы (Gold и Platinum), внутри — от старых к новым
   const rows = await prisma.order.findMany({
     where: { status: { in: statuses } },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
   });
   return rows.map(toOrder);
 }
@@ -86,6 +88,8 @@ export interface NewOrderInput {
   addressComment: string;
   comment: string;
   requestId?: string;
+  priority?: boolean;
+  loyaltyTier?: string;
 }
 
 export async function createOrder(input: NewOrderInput): Promise<{ order: Order; duplicate: boolean }> {
@@ -114,6 +118,8 @@ export async function createOrder(input: NewOrderInput): Promise<{ order: Order;
         addressComment: input.addressComment,
         comment: input.comment,
         requestId: input.requestId ?? null,
+        priority: input.priority ?? false,
+        loyaltyTier: input.loyaltyTier ?? null,
       },
     });
     return { order: toOrder(row), duplicate: false };

@@ -7,11 +7,15 @@ import { roleHome, roleLabels } from "@/lib/permissions";
 import ThemeToggle from "./ThemeToggle";
 import { LogIn, LogOut, Pizza, ShoppingCart, UserPlus, UserRound } from "lucide-react";
 import { logout } from "@/lib/auth-actions";
+import { getLoyalty } from "@/lib/loyalty";
+import TierBadge from "./TierBadge";
 
 export default async function Header() {
   const { role, user } = await getSession();
   const isShopper = role === "guest" || role === "customer";
   const count = isShopper ? await getCartCount() : 0;
+  // Уровень лояльности клиента — значок в шапке, ведёт на страницу программы
+  const loyalty = role === "customer" && user ? await getLoyalty(user.id) : null;
   const links: NavLink[] = isShopper
 ? [
     { href: "/catalog", label: "Меню", icon: "menu" },
@@ -50,6 +54,12 @@ export default async function Header() {
                 <ShoppingCart size={19} />
                 Корзина
                 <span className="cart-count">{count}</span>
+            </Link>
+          )}
+
+          {loyalty && (
+            <Link href="/loyalty" className="header-tier" title={`Мой уровень: ${loyalty.tier.name}`}>
+              <TierBadge tier={loyalty.tier} size="icon" />
             </Link>
           )}
 
