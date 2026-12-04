@@ -15,6 +15,7 @@ import {
 } from "./menu";
 import type { CartItem, OrderItem, PizzaRecipeInput, Product } from "./types";
 import { evaluatePromo, findPromo } from "./promos";
+import type { Tier } from "./loyalty";
 
 const CART_COOKIE = "cart_id";
 
@@ -161,28 +162,46 @@ export interface CartSummary {
   subtotal: number;
   deliveryFee: number;
   discount: number;
+  discountSource?: "promo" | "loyalty"; // откуда скидка: промокод или уровень лояльности
   promo?: string;
   promoError?: string;
+  promoNotUsed?: boolean; // промокод верный, но скидка уровня больше — применили её
+  tier?: Tier;
+  freeDeliveryByTier?: boolean;
   total: number;
 }
 
-export async function summarize(cart: StoredCart, hasPreviousOrders: boolean): Promise<CartSummary> {
+// tier — уровень лояльности клиента (у гостя его нет).
+// Скидки не складываются: применяем большую из скидки промокода и скидки уровня.
+export async function summarize(cart: StoredCart, hasPreviousOrders: boolean, tier?: Tier): Promise<CartSummary> {
   const catalog = await getProducts();
   const lines = cart.items.flatMap((i) => {
     const l = priceItem(i, catalog);
     return l ? [l] : [];
   });
   const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.item.quantity, 0);
-  const { discount, error } = await calcDiscount(cart.promo, subtotal, hasPreviousOrders);
+
+  const promo = await calcDiscount(cart.promo, subtotal, hasPreviousOrders);
+  const loyaltyDiscount = tier ? Math.round((subtotal * tier.discountPercent) / 100) : 0;
+  const useLoyalty = loyaltyDiscount > 0 && loyaltyDiscount >= promo.discount;
+  const discount = useLoyalty ? loyaltyDiscount : promo.discount;
+  const discountSource = discount === 0 ? undefined : useLoyalty ? "loyalty" : "promo";
+
   const afterDiscount = subtotal - discount;
-  const deliveryFee = lines.length === 0 || afterDiscount >= FREE_DELIVERY_FROM ? 0 : DELIVERY_FEE;
+  const freeDeliveryByTier = Boolean(tier?.freeDelivery);
+  const deliveryFee =
+    lines.length === 0 || freeDeliveryByTier || afterDiscount >= FREE_DELIVERY_FROM ? 0 : DELIVERY_FEE;
   return {
     lines,
     subtotal,
     deliveryFee,
     discount,
+    discountSource,
     promo: cart.promo,
-    promoError: error,
+    promoError: promo.error,
+    promoNotUsed: Boolean(cart.promo && !promo.error && useLoyalty),
+    tier,
+    freeDeliveryByTier,
     total: afterDiscount + deliveryFee,
   };
 }

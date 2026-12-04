@@ -34,12 +34,14 @@ export const routeRoles: Record<string, Role[]> = {
   "/admin/analytics": ["admin"],
   "/admin/promos": ["admin"],
   "/admin/audit": ["admin"],
+  "/admin/loyalty": ["admin"],
   "/courier": ["courier", "manager", "admin"],
   "/manager": ["manager", "admin"],
   "/manager/menu": ["manager", "admin"],
   "/admin": ["admin"],
   "/profile": ["customer", "cook", "courier", "manager", "admin"],
   "/orders": ["customer"],
+  "/loyalty": ["customer"],
   "/checkout": ["customer"],
 };
 
@@ -71,6 +73,7 @@ export const staffNav: Record<Role, NavLink[]> = {
     { href: "/manager/menu", label: "Меню", icon: "menu", group: "Управление" },
     { href: "/admin/staff", label: "Сотрудники", icon: "staff", group: "Управление" },
     { href: "/admin/promos", label: "Промокоды", icon: "promos", group: "Управление" },
+    { href: "/admin/loyalty", label: "Лояльность", icon: "loyalty", group: "Управление" },
     { href: "/admin/audit", label: "Журнал действий", icon: "audit", group: "Управление" },
   ],
 };

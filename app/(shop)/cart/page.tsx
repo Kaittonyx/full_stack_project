@@ -6,14 +6,18 @@ import { changeQuantity, removeFromCart } from "@/lib/cart-actions";
 import { getSession } from "@/lib/auth";
 import { formatPrice } from "@/lib/labels";
 import { FREE_DELIVERY_FROM } from "@/lib/menu";
+import { getLoyalty } from "@/lib/loyalty";
+import { plural } from "@/lib/plural";
 import { hasPreviousOrders } from "@/lib/orders";
-import { Minus, Plus, X } from "lucide-react";
+import TierBadge from "@/components/TierBadge";
+import { Crown, Minus, Plus, X } from "lucide-react";
 
 export const metadata = { title: "Корзина" };
 export default async function CartPage() {
   const { role, user } = await getSession();
   const cart = await getStoredCart();
-  const s = await summarize(cart, user ? await hasPreviousOrders(user.id) : false);
+  const loyalty = role === "customer" && user ? await getLoyalty(user.id) : null;
+  const s = await summarize(cart, user ? await hasPreviousOrders(user.id) : false, loyalty?.tier);
   const canOrder = role === "customer" && s.lines.length > 0 && !s.promoError;
 
   return (
@@ -66,7 +70,35 @@ export default async function CartPage() {
 
           <aside className="card stack">
             <h3>Ваш заказ</h3>
+            {loyalty && (
+              <Link href="/loyalty" className="tier-strip">
+                <TierBadge tier={loyalty.tier} />
+                <span className="small">
+                  {loyalty.tier.discountPercent > 0 || loyalty.tier.freeDelivery
+                    ? [
+                        loyalty.tier.discountPercent > 0 && `скидка ${loyalty.tier.discountPercent}%`,
+                        loyalty.tier.freeDelivery && "бесплатная доставка",
+                      ]
+                        .filter(Boolean)
+                        .join(" и ")
+                    : loyalty.next
+                      ? `ещё ${loyalty.ordersLeft} ${plural(loyalty.ordersLeft, "заказ", "заказа", "заказов")} до ${loyalty.next.name}`
+                      : "максимальный уровень"}
+                </span>
+              </Link>
+            )}
+            {role === "guest" && (
+              <p className="small muted icon-row">
+                <Crown size={16} />
+                Войдите, чтобы копить заказы и получать скидку постоянного клиента.
+              </p>
+            )}
             <PromoForm current={s.promo} />
+            {s.promoNotUsed && (
+              <p className="small muted">
+                Скидка уровня {s.tier?.name} больше, чем по промокоду, поэтому применена она. Скидки не суммируются.
+              </p>
+            )}
             {s.promoError && (
               <p className="small" style={{ color: "var(--red, #d23a22)" }}>
                 {s.promoError}. Уберите промокод, чтобы оформить заказ.
@@ -79,13 +111,17 @@ export default async function CartPage() {
               </div>
               {s.discount > 0 && (
                 <div className="sum-row">
-                  <span className="muted">Скидка ({s.promo})</span>
+                  <span className="muted">
+                    Скидка ({s.discountSource === "loyalty" ? `уровень ${s.tier?.name}, ${s.tier?.discountPercent}%` : s.promo})
+                  </span>
                   <span>−{formatPrice(s.discount)}</span>
                 </div>
               )}
               <div className="sum-row">
                 <span className="muted">Доставка</span>
-                <span>{s.deliveryFee === 0 ? "бесплатно" : formatPrice(s.deliveryFee)}</span>
+                <span>
+                  {s.deliveryFee === 0 ? (s.freeDeliveryByTier ? `бесплатно (${s.tier?.name})` : "бесплатно") : formatPrice(s.deliveryFee)}
+                </span>
               </div>
               <div className="sum-row sum-total">
                 <span>Итого</span>
