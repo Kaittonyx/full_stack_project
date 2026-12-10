@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
   useTransition,
-  type DragEvent,
   type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import Link from "next/link";
 import { addCustomPizza } from "@/lib/cart-actions";
@@ -21,14 +23,32 @@ import {
   type PizzaRecipe,
 } from "@/lib/builder";
 import { formatPrice } from "@/lib/labels";
+import {
+  PIECE_RADIUS,
+  clampSpeed,
+  follow,
+  step,
+  wallRadius,
+  type Body,
+  type Held,
+} from "@/lib/pizza-physics";
 import type { Ingredient } from "@/lib/types";
 
+// Кусочек начинки на пицце. Живые координаты кусочка хранит физика (Body),
+// а в React — только какой это ингредиент: от этого зависят цена и состав.
 interface Piece {
   uid: number;
   ingredientId: string;
-  x: number; // % от ширины пиццы
-  y: number; // % от высоты пиццы
-  rot: number;
+}
+
+// Кусочек, который сейчас в руке (тянем курсором)
+interface Grab {
+  uid: number; // новый номер или номер кусочка, который подняли с пиццы
+  ingredientId: string;
+  fromPizza: boolean;
+  sizePx: number; // размер кусочка в пикселях (как на пицце)
+  x: number; // где его взяли, px — чтобы в первом кадре он не мигнул в углу
+  y: number;
 }
 
 const SAUCE_COLORS: Record<string, string> = {
@@ -44,43 +64,35 @@ const CHEESE_BG: Record<string, string> = {
 };
 const DEFAULT_CHEESE = "rgba(255,228,140,.7)";
 
-const FIELD_RADIUS = 38; // в каких пределах (в % от пиццы) можно раскладывать начинку
+const PIECE_SCALE = 0.075; // кусочек рисуется шириной 7.5% от пиццы (как font-size 7.5cqw)
+const TAP_MOVE = 6; // сдвиг меньше 6 px — это «нажатие», а не перетаскивание
+const TAP_TIME = 300; // мс
 
-function makeSpot(
-  existing: Piece[],
-  uid: number,
-  at?: { x: number; y: number },
-) {
-  if (at) {
-    return {
-      ...at,
-      rot: (uid * 53) % 360,
-    };
-  }
-
+// Свободное место для кусочка, добавленного кнопкой: пробуем 14 точек и берём ту,
+// что дальше всего от остальных кусочков
+function freeSpot(bodies: Body[], uid: number, wall: number) {
   let best = { x: 50, y: 50 };
   let bestDist = -1;
-
   for (let i = 0; i < 14; i++) {
     const t1 = ((uid * 37 + i * 17) % 1000) / 1000;
     const t2 = ((uid * 73 + i * 29) % 1000) / 1000;
-    const r = FIELD_RADIUS * Math.sqrt(t1);
+    const r = (wall - 1) * Math.sqrt(t1);
     const a = t2 * Math.PI * 2;
     const c = { x: 50 + r * Math.cos(a), y: 50 + r * Math.sin(a) };
-    const d = existing.reduce(
-      (min, p) => Math.min(min, Math.hypot(p.x - c.x, p.y - c.y)),
-      Infinity,
-    );
+    const d = bodies.reduce((min, p) => Math.min(min, Math.hypot(p.x - c.x, p.y - c.y)), Infinity);
     if (d > bestDist) {
       best = c;
       bestDist = d;
     }
   }
+  return best;
+}
 
-  return {
-    ...best,
-    rot: (uid * 53) % 360,
-  };
+// Кусочек на пицце: поворот и позицию пишем прямо в стиль элемента, без перерисовки React
+function placeOnPizza(el: HTMLElement, b: Body) {
+  el.style.left = `${b.x}%`;
+  el.style.top = `${b.y}%`;
+  el.style.transform = `translate(-50%, -50%) rotate(${b.angle}deg)`;
 }
 
 function PieceFace({ ingredient }: { ingredient: Ingredient }) {
@@ -99,7 +111,6 @@ export default function PizzaBuilder({
   const cheeses = ingredients.filter((i) => i.type === "cheese");
   const meats = ingredients.filter((i) => i.type === "meat");
   const veggies = ingredients.filter((i) => i.type === "vegetable");
-  const toppingIds = new Set([...meats, ...veggies].map((i) => i.id));
   const byId = new Map(ingredients.map((i) => [i.id, i]));
 
   const [doughId, setDoughId] = useState("classic");
@@ -109,13 +120,77 @@ export default function PizzaBuilder({
     cheeses[0] ? [cheeses[0].id] : [],
   );
   const [pieces, setPieces] = useState<Piece[]>([]);
-  const [dragging, setDragging] = useState(false);
+  const [grab, setGrab] = useState<Grab | null>(null); // что сейчас в руке
+  const [overPizza, setOverPizza] = useState(true); // рука над пиццей или мимо
   const [readyPrice, setReadyPrice] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const pizzaRef = useRef<HTMLDivElement>(null);
+  const heldElRef = useRef<HTMLDivElement>(null);
   const nextUid = useRef(1);
+
+  // ===== Физика живёт в ref: 60 раз в секунду меняем числа, а не состояние React =====
+  const bodies = useRef(new Map<number, Body>()); // кусочки на пицце
+  const pieceEls = useRef(new Map<number, HTMLElement>()); // их элементы на странице
+  const held = useRef<Held | null>(null); // кусочек в руке
+  const pointer = useRef({ x: 0, y: 0 }); // где курсор
+  const wall = useRef(wallRadius("classic"));
+  const reducedMotion = useRef(false);
+
+  // Борт зависит от теста: у пышного он шире, и кусочки сами отъедут от края
+  useEffect(() => {
+    wall.current = wallRadius(doughId);
+  }, [doughId]);
+
+  // Главный цикл: каждый кадр двигаем кусочки и рисуем их
+  useEffect(() => {
+    reducedMotion.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let frame = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.033, (now - last) / 1000); // если вкладка «спала», не прыгаем
+      last = now;
+
+      const h = held.current;
+      const el = heldElRef.current;
+      if (h && el) {
+        follow(h, pointer.current.x, pointer.current.y, dt);
+        if (reducedMotion.current) h.spin = 0;
+        el.style.transform = `translate(${h.x}px, ${h.y}px) translate(-50%, -50%) rotate(${h.angle}deg) scale(1.15)`;
+      }
+
+      const list = [...bodies.current.values()];
+      if (list.length) {
+        step(list, dt, wall.current);
+        for (const b of list) {
+          const pieceEl = pieceEls.current.get(b.uid);
+          if (pieceEl) placeOnPizza(pieceEl, b);
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  // Пока кусочек в руке, курсор везде — «сжатая рука»
+  useEffect(() => {
+    if (!grab) return;
+    document.documentElement.classList.add("pb-grabbing");
+    return () => document.documentElement.classList.remove("pb-grabbing");
+  }, [grab]);
+
+  // Привязка элемента кусочка к его телу в физике
+  const bindPiece = useCallback((uid: number, el: HTMLElement | null) => {
+    if (!el) return;
+    pieceEls.current.set(uid, el);
+    const b = bodies.current.get(uid);
+    if (b) placeOnPizza(el, b);
+    return () => {
+      pieceEls.current.delete(uid);
+    };
+  }, []);
 
   const counts = useMemo(() => {
     const m: Record<string, number> = {};
@@ -159,23 +234,50 @@ export default function PizzaBuilder({
     );
   }
 
-  function addPiece(id: string, at?: { x: number; y: number }) {
-    const ingredient = byId.get(id);
-    if (!ingredient || !ingredient.isAvailable || isFull(id)) return;
-    const uid = nextUid.current++;
-    const spot = makeSpot(pieces, uid, at);
-    setPieces([...pieces, { uid, ingredientId: id, ...spot }]);
+  // Положить кусочек на пиццу: создаём тело в физике и строчку в составе
+  function putOnPizza(uid: number, ingredientId: string, b: Omit<Body, "uid" | "r">) {
+    bodies.current.set(uid, { uid, r: PIECE_RADIUS, ...b });
+    setPieces((prev) => (prev.some((p) => p.uid === uid) ? prev : [...prev, { uid, ingredientId }]));
     setReadyPrice(null);
   }
 
   function removePiece(uid: number) {
-    setPieces(pieces.filter((p) => p.uid !== uid));
+    bodies.current.delete(uid);
+    setPieces((prev) => prev.filter((p) => p.uid !== uid));
     setReadyPrice(null);
+  }
+
+  // Добавить один кусочек без перетаскивания (нажатие или клавиатура):
+  // он «падает» на свободное место, чуть-чуть скользнув и крутанувшись
+  function addPiece(id: string) {
+    const ingredient = byId.get(id);
+    if (!ingredient || !ingredient.isAvailable || isFull(id)) return;
+    const uid = nextUid.current++;
+    const spot = freeSpot([...bodies.current.values()], uid, wall.current);
+    const dir = ((uid * 137) % 360) * (Math.PI / 180);
+    putOnPizza(uid, id, {
+      ...spot,
+      vx: Math.cos(dir) * 25,
+      vy: Math.sin(dir) * 25,
+      angle: (uid * 53) % 360,
+      spin: uid % 2 ? 240 : -240,
+    });
   }
 
   function removeOne(id: string) {
     const last = [...pieces].reverse().find((p) => p.ingredientId === id);
     if (last) removePiece(last.uid);
+  }
+
+  // Встряхнуть пиццу: каждому кусочку случайный толчок
+  function shake() {
+    for (const b of bodies.current.values()) {
+      const a = Math.random() * Math.PI * 2;
+      const power = 60 + Math.random() * 90;
+      b.vx += Math.cos(a) * power;
+      b.vy += Math.sin(a) * power;
+      b.spin += (Math.random() - 0.5) * 900;
+    }
   }
 
   function toggleCheese(id: string) {
@@ -185,23 +287,98 @@ export default function PizzaBuilder({
     setReadyPrice(null);
   }
 
-  function handleDrop(e: DragEvent<HTMLDivElement>) {
-    e.preventDefault();
-    setDragging(false);
-    const id = e.dataTransfer.getData("text/plain");
-    const el = pizzaRef.current;
-    if (!el || !toppingIds.has(id)) return;
-    const rect = el.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * 100;
-    const y = ((e.clientY - rect.top) / rect.height) * 100;
-    if (Math.hypot(x - 50, y - 50) > FIELD_RADIUS + 2) return; // бросили мимо пиццы
-    addPiece(id, { x, y });
+  // Находится ли точка экрана над пиццей
+  function isOverPizza(x: number, y: number) {
+    const rect = pizzaRef.current?.getBoundingClientRect();
+    if (!rect) return false;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    return Math.hypot(x - cx, y - cy) <= rect.width / 2;
   }
 
-  function handleKey(e: KeyboardEvent<HTMLDivElement>, id: string) {
+  // ===== Взять кусочек в руку: из списка ингредиентов или с самой пиццы =====
+  function startGrab(
+    e: ReactPointerEvent<HTMLElement>,
+    ingredientId: string,
+    fromPizzaUid?: number,
+  ) {
+    if (e.button !== 0 || held.current) return;
+    const fromPizza = fromPizzaUid !== undefined;
+    if (!fromPizza) {
+      const ingredient = byId.get(ingredientId);
+      if (!ingredient?.isAvailable || isFull(ingredientId)) return;
+    }
+    e.preventDefault(); // чтобы не выделялся текст
+
+    const rect = pizzaRef.current?.getBoundingClientRect();
+    const sizePx = (rect?.width ?? 400) * PIECE_SCALE;
+    const uid = fromPizzaUid ?? nextUid.current++;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startTime = e.timeStamp;
+    let moved = false;
+
+    // Кусочек с пиццы поднимаем с его текущим поворотом и вращением
+    const body = fromPizza ? bodies.current.get(uid) : undefined;
+    if (fromPizza) bodies.current.delete(uid);
+    pointer.current = { x: startX, y: startY };
+    held.current = { x: startX, y: startY, vx: 0, vy: 0, angle: body?.angle ?? 0, spin: body?.spin ?? 0 };
+    setGrab({ uid, ingredientId, fromPizza, sizePx, x: startX, y: startY });
+    setOverPizza(isOverPizza(startX, startY));
+
+    const onMove = (ev: PointerEvent) => {
+      pointer.current = { x: ev.clientX, y: ev.clientY };
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > TAP_MOVE) moved = true;
+      setOverPizza(isOverPizza(ev.clientX, ev.clientY));
+    };
+
+    const finish = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      const h = held.current;
+      held.current = null;
+      setGrab(null);
+      setOverPizza(true);
+      if (!h) return;
+
+      const isTap = !moved && ev.timeStamp - startTime < TAP_TIME;
+      if (isTap) {
+        // Просто нажали: на ингредиент — добавить кусочек, на кусочек — убрать его
+        if (fromPizza) removePiece(uid);
+        else addPiece(ingredientId);
+        return;
+      }
+
+      const pizzaRect = pizzaRef.current?.getBoundingClientRect();
+      if (ev.type === "pointercancel" || !pizzaRect || !isOverPizza(h.x, h.y)) {
+        // Унесли мимо пиццы: кусочек с пиццы убираем, новый не добавляем
+        if (fromPizza) removePiece(uid);
+        return;
+      }
+
+      // Отпустили над пиццей: переводим пиксели в проценты, скорость сохраняем — бросок!
+      const k = 100 / pizzaRect.width;
+      const [vx, vy] = clampSpeed(h.vx * k, h.vy * k);
+      putOnPizza(uid, ingredientId, {
+        x: (h.x - pizzaRect.left) * k,
+        y: (h.y - pizzaRect.top) * k,
+        vx,
+        vy,
+        angle: h.angle,
+        spin: h.spin,
+      });
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+  }
+
+  function handleKey(e: KeyboardEvent<HTMLElement>, action: () => void) {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      addPiece(id);
+      action();
     }
   }
 
@@ -215,15 +392,9 @@ export default function PizzaBuilder({
           role="button"
           tabIndex={disabled ? -1 : 0}
           aria-disabled={disabled}
-          draggable={!disabled}
-          onClick={() => addPiece(i.id)}
-          onKeyDown={(e) => handleKey(e, i.id)}
-          onDragStart={(e) => {
-            e.dataTransfer.setData("text/plain", i.id);
-            e.dataTransfer.effectAllowed = "copy";
-            setDragging(true);
-          }}
-          onDragEnd={() => setDragging(false)}
+          title="Перетащите на пиццу или нажмите"
+          onPointerDown={(e) => startGrab(e, i.id)}
+          onKeyDown={(e) => handleKey(e, () => addPiece(i.id))}
         >
           <span className="pb-ing-icon">
             <PieceFace ingredient={i} />
@@ -252,6 +423,8 @@ export default function PizzaBuilder({
       </div>
     );
   }
+
+  const grabbed = grab ? byId.get(grab.ingredientId) : undefined;
 
   return (
     <div className="pb-layout">
@@ -342,12 +515,11 @@ export default function PizzaBuilder({
       {/* ===== Посередине: пицца ===== */}
       <section className="pb-center" aria-label="Ваша пицца">
         <div
-          className={`pb-board ${dragging ? "pb-board-active" : ""}`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "copy";
-          }}
-          onDrop={handleDrop}
+          className={[
+            "pb-board",
+            grab ? "pb-board-active" : "",
+            grab?.fromPizza && !overPizza ? "pb-board-trash" : "",
+          ].join(" ")}
         >
           <div
             ref={pizzaRef}
@@ -373,20 +545,21 @@ export default function PizzaBuilder({
             <div className="pb-pieces">
               {pieces.map((p) => {
                 const ingredient = byId.get(p.ingredientId);
-                if (!ingredient) return null;
+                // Кусочек, который сейчас в руке, на пицце не рисуем
+                if (!ingredient || grab?.uid === p.uid) return null;
                 return (
                   <button
                     key={p.uid}
+                    ref={(el) => bindPiece(p.uid, el)}
                     type="button"
                     className="pb-piece"
-                    style={{
-                      left: `${p.x}%`,
-                      top: `${p.y}%`,
-                      transform: `translate(-50%, -50%) rotate(${p.rot}deg)`,
-                    }}
                     aria-label={`Убрать: ${ingredient.name}`}
-                    title="Нажмите, чтобы убрать"
-                    onClick={() => removePiece(p.uid)}
+                    title="Перетащите или бросьте. Нажмите, чтобы убрать"
+                    onPointerDown={(e) => startGrab(e, p.ingredientId, p.uid)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Delete" || e.key === "Backspace") removePiece(p.uid);
+                      else handleKey(e, () => removePiece(p.uid));
+                    }}
                   >
                     <PieceFace ingredient={ingredient} />
                   </button>
@@ -394,7 +567,25 @@ export default function PizzaBuilder({
               })}
             </div>
           </div>
+          {grab?.fromPizza && !overPizza && (
+            <p className="pb-trash-hint">Отпустите — кусочек уберётся</p>
+          )}
         </div>
+
+        {/* Кусочек в руке: летает над страницей за курсором */}
+        {grab && grabbed && (
+          <div
+            ref={heldElRef}
+            className="pb-held"
+            style={{
+              fontSize: grab.sizePx,
+              transform: `translate(${grab.x}px, ${grab.y}px) translate(-50%, -50%) scale(1.15)`,
+            }}
+            aria-hidden="true"
+          >
+            <PieceFace ingredient={grabbed} />
+          </div>
+        )}
 
         <div className="card pb-summary">
           <div className="row-between">
@@ -429,11 +620,20 @@ export default function PizzaBuilder({
               className="btn btn-ghost"
               disabled={pieces.length === 0}
               onClick={() => {
+                bodies.current.clear();
                 setPieces([]);
                 setReadyPrice(null);
               }}
             >
               Очистить начинку
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={pieces.length === 0}
+              onClick={shake}
+            >
+              Встряхнуть
             </button>
             <button
               type="button"
@@ -473,9 +673,10 @@ export default function PizzaBuilder({
       {/* ===== Справа: ингредиенты ===== */}
       <aside className="card pb-panel">
         <p className="small muted">
-          Перетащите ингредиент на пиццу или нажмите на него. Порция —{" "}
-          {PORTION_SIZE} кусочков. Нажмите на кусочек на пицце, чтобы убрать
-          его.
+          Берите ингредиенты по одному кусочку и тащите на пиццу. Бросьте с
+          размаху — кусочек проскользит и закрутится. Порция — {PORTION_SIZE}{" "}
+          кусочков. Чтобы убрать кусочек, унесите его с пиццы или нажмите на
+          него.
         </p>
 
         <h3>Сыр</h3>

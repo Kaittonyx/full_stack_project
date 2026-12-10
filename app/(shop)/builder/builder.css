@@ -98,6 +98,7 @@
 }
 
 .pb-ing-main {
+  touch-action: none; /* на телефоне палец тащит кусочек, а не прокручивает страницу */
   flex: 1;
   display: flex;
   align-items: center;
@@ -277,13 +278,15 @@
   background: none;
   font-size: 7.5cqw;
   line-height: 1;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+  will-change: transform, left, top;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
   animation: pb-pop 0.18s ease-out;
 }
 
 .pb-piece:hover {
-  filter: brightness(0.8) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+  filter: brightness(1.12) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35));
 }
 
 @keyframes pb-pop {
@@ -293,6 +296,47 @@
   to {
     scale: 1;
   }
+}
+
+/* --- кусочек в руке --- */
+
+.pb-held {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  pointer-events: none; /* не мешает понять, что под курсором */
+  filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.35));
+  will-change: transform;
+}
+
+:root.pb-grabbing,
+:root.pb-grabbing * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+/* унесли кусочек мимо пиццы — подсказка «уберётся» */
+.pb-board-trash {
+  outline-color: #dc2626;
+}
+
+.pb-trash-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* --- итог и оценка --- */
