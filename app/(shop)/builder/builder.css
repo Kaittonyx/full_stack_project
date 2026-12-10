@@ -264,6 +264,69 @@
   transition: inset 0.25s ease;
 }
 
+/* --- соус, который размазывают курсором --- */
+
+.pb-sauce-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  /* соус не заезжает на борт: ширина борта зависит от теста */
+  clip-path: circle(calc(50% - var(--crust) - 1.2%) at 50% 50%);
+  opacity: 0.93;
+  pointer-events: none;
+}
+
+.pb-pizza-paint {
+  cursor: crosshair;
+  touch-action: none; /* на телефоне палец размазывает соус, а не листает страницу */
+}
+
+.pb-brush {
+  position: absolute;
+  z-index: 2;
+  aspect-ratio: 1;
+  border: 2px dashed;
+  border-radius: 50%;
+  translate: -50% -50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.pb-paint-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  width: 70%;
+  margin: 0;
+  translate: -50% -50%;
+  color: #7a4a1f;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+  animation: pb-hint 1.6s ease-in-out infinite;
+}
+
+@keyframes pb-hint {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.pb-sauce-tools {
+  display: flex;
+  gap: 8px;
+}
+
+.pb-sauce-tools .btn {
+  flex: 1;
+  padding: 8px 10px;
+  font-size: 0.85rem;
+}
+
 .pb-pieces {
   position: absolute;
   inset: 0;

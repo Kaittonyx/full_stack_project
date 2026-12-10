@@ -32,8 +32,11 @@ export const MAX_THROW_SPEED = 260; // максимальная скорость
 // Насколько близко к краю может лежать центр кусочка: борт теста + запас.
 // У тонкого теста борт узкий, у пышного и сырного — широкий.
 const CRUST: Record<string, number> = { thin: 3.5, classic: 6, fluffy: 9, "cheese-crust": 9 };
+export function crustPercent(doughId: string): number {
+  return CRUST[doughId] ?? 6;
+}
 export function wallRadius(doughId: string): number {
-  return 50 - (CRUST[doughId] ?? 6) - 2.4 - PIECE_RADIUS + 0.5;
+  return 50 - crustPercent(doughId) - 2.4 - PIECE_RADIUS + 0.5;
 }
 
 // Уменьшаем величину на трение, но не «проскакиваем» через ноль
