@@ -158,16 +158,6 @@
   cursor: pointer;
 }
 
-/* --- пепперони рисуем кружком, размер задаёт font-size родителя --- */
-
-.pb-pepperoni {
-  display: block;
-  width: 1.05em;
-  height: 1.05em;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ee6044, #b02a1a 72%);
-  box-shadow: inset 0 0 0 0.07em #8a1c10;
-}
 
 /* --- стол и пицца --- */
 
@@ -222,46 +212,94 @@
 
 .pb-crust,
 .pb-base,
-.pb-sauce,
 .pb-cheese {
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
 }
 
+/* Борт: золотистый, с подпалинами от печи и светлым «гребнем» */
 .pb-crust {
   inset: 0;
-  background: radial-gradient(circle at 35% 30%, #efc27a, #d48f3a 75%);
+  background:
+    radial-gradient(circle at 18% 30%, rgba(120, 60, 18, 0.45) 0 1.4%, transparent 2.6%),
+    radial-gradient(circle at 82% 22%, rgba(120, 60, 18, 0.4) 0 1.2%, transparent 2.4%),
+    radial-gradient(circle at 90% 64%, rgba(120, 60, 18, 0.45) 0 1.6%, transparent 2.8%),
+    radial-gradient(circle at 12% 70%, rgba(120, 60, 18, 0.35) 0 1.2%, transparent 2.2%),
+    radial-gradient(circle at 46% 6%, rgba(120, 60, 18, 0.4) 0 1.3%, transparent 2.5%),
+    radial-gradient(circle at 58% 95%, rgba(120, 60, 18, 0.4) 0 1.5%, transparent 2.7%),
+    radial-gradient(circle at 35% 30%, #f6d08a, #e0a14f 55%, #b8732c 88%, #9a5c22);
+  box-shadow:
+    inset 0 0 0 1.2cqw rgba(255, 226, 160, 0.35),
+    inset 0 -1cqw 2cqw rgba(90, 45, 10, 0.35);
 }
 
 .pb-pizza[data-dough="thin"] .pb-crust {
-  background: radial-gradient(circle at 35% 30%, #f3d08f, #dca64f 75%);
+  background:
+    radial-gradient(circle at 20% 28%, rgba(120, 60, 18, 0.5) 0 1%, transparent 2%),
+    radial-gradient(circle at 84% 66%, rgba(120, 60, 18, 0.5) 0 1.1%, transparent 2.1%),
+    radial-gradient(circle at 50% 4%, rgba(120, 60, 18, 0.45) 0 0.9%, transparent 1.9%),
+    radial-gradient(circle at 35% 30%, #f7d79a, #e3b061 65%, #c4853a);
 }
 
-/* сырный борт: «пузырьки» сыра по краю */
+.pb-pizza[data-dough="fluffy"] .pb-crust {
+  box-shadow:
+    inset 0 0 0 2cqw rgba(255, 226, 160, 0.45),
+    inset 0 -1.4cqw 2.6cqw rgba(90, 45, 10, 0.35);
+}
+
+/* сырный борт: «пузырьки» расплавленного сыра по краю */
 .pb-pizza[data-dough="cheese-crust"] .pb-crust::after {
   content: "";
   position: absolute;
   inset: 2.2%;
-  border: 2.4cqw dotted #ffe08a;
+  border: 2.4cqw dotted #ffd25e;
   border-radius: 50%;
+  filter: drop-shadow(0 0 0.4cqw rgba(200, 120, 20, 0.6));
 }
 
+/* Тесто: тёплое, чуть темнее у борта, с тенью от него */
 .pb-base {
   inset: var(--crust);
-  background: #f6d79a;
-  transition: inset 0.25s ease;
-}
-
-.pb-sauce {
-  inset: calc(var(--crust) + 1.2%);
-  opacity: 0.92;
+  background: radial-gradient(circle at 40% 35%, #fbe2ae, #f1cd8c 70%, #e2b26b);
+  box-shadow: inset 0 0 1.6cqw rgba(120, 70, 20, 0.35);
   transition: inset 0.25s ease;
 }
 
 .pb-cheese {
   inset: calc(var(--crust) + 2.4%);
   transition: inset 0.25s ease;
+}
+
+.pb-cheese-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pb-sheen {
+  position: absolute;
+  inset: var(--crust);
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 45% 30% at 32% 26%, rgba(255, 255, 255, 0.22), transparent 70%),
+    radial-gradient(circle at 50% 50%, transparent 62%, rgba(80, 40, 10, 0.12));
+  pointer-events: none;
+  transition: inset 0.25s ease;
+}
+
+/* рисунок ингредиента: размер задаёт font-size родителя */
+.ia {
+  display: block;
+  width: 1.15em;
+  height: 1.15em;
+  overflow: visible;
+}
+
+.pb-ing-icon .ia {
+  width: 1.3em;
+  height: 1.3em;
+  margin: 0 auto;
 }
 
 /* --- соус, который размазывают курсором --- */
@@ -377,7 +415,7 @@
   padding: 0;
   border: 0;
   background: none;
-  font-size: 7.5cqw;
+  font-size: 9cqw;
   line-height: 1;
   cursor: grab;
   touch-action: none;

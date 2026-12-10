@@ -45,6 +45,7 @@ import {
   stroke as sauceStroke,
 } from "@/lib/sauce-paint";
 import type { Ingredient } from "@/lib/types";
+import IngredientArt, { CheeseLayer, IngredientDefs } from "./IngredientArt";
 
 // Кусочек начинки на пицце. Живые координаты кусочка хранит физика (Body),
 // а в React — только какой это ингредиент: от этого зависят цена и состав.
@@ -82,14 +83,7 @@ const SAUCE_COLORS: Record<string, string> = {
 };
 const DEFAULT_SAUCE = "#e0643f";
 
-const CHEESE_BG: Record<string, string> = {
-  "i-mozzarella": "rgba(255,240,190,.38)",
-  "i-cheddar": "rgba(247,166,56,.35)",
-};
-// Сыр полупрозрачный, чтобы был виден соус, который размазали под ним
-const DEFAULT_CHEESE = "rgba(255,228,140,.4)";
-
-const PIECE_SCALE = 0.075; // кусочек рисуется шириной 7.5% от пиццы (как font-size 7.5cqw)
+const PIECE_SCALE = 0.09; // font-size кусочка — 9% от ширины пиццы (как font-size 9cqw в CSS)
 const TAP_MOVE = 6; // сдвиг меньше 6 px — это «нажатие», а не перетаскивание
 const TAP_TIME = 300; // мс
 const HELD_SCALE = 1.15; // в руке кусочек чуть крупнее — будто приподняли над пиццей
@@ -120,13 +114,6 @@ function placeOnPizza(el: HTMLElement, b: Body) {
   el.style.left = `${b.x}%`;
   el.style.top = `${b.y}%`;
   el.style.transform = `translate(-50%, -50%) rotate(${b.angle}deg)`;
-}
-
-function PieceFace({ ingredient }: { ingredient: Ingredient }) {
-  // Пепперони рисуем кружком: эмодзи 🍖 на пицце выглядит странно
-  if (ingredient.id === "i-pepperoni")
-    return <span className="pb-pepperoni" aria-hidden="true" />;
-  return <span aria-hidden="true">{ingredient.emoji}</span>;
 }
 
 export default function PizzaBuilder({
@@ -574,7 +561,7 @@ export default function PizzaBuilder({
           onKeyDown={(e) => handleKey(e, () => addPiece(i.id))}
         >
           <span className="pb-ing-icon">
-            <PieceFace ingredient={i} />
+            <IngredientArt ingredient={i} seed={3} />
           </span>
           <span className="pb-ing-text">
             <strong>{i.name}</strong>
@@ -605,6 +592,7 @@ export default function PizzaBuilder({
 
   return (
     <div className="pb-layout">
+      <IngredientDefs />
       {/* ===== Слева: тесто, размер, соус ===== */}
       <aside className="card pb-panel">
         <h3>Тесто</h3>
@@ -753,11 +741,9 @@ export default function PizzaBuilder({
               />
             ))}
             {cheeseIds.map((id) => (
-              <div
-                key={id}
-                className="pb-cheese"
-                style={{ background: CHEESE_BG[id] ?? DEFAULT_CHEESE }}
-              />
+              <div key={id} className="pb-cheese">
+                <CheeseLayer id={id} />
+              </div>
             ))}
             {!grab && (
               <div
@@ -773,6 +759,8 @@ export default function PizzaBuilder({
             {sauce && totalCover < 5 && pieces.length === 0 && !grab && (
               <p className="pb-paint-hint">Проведите по пицце, чтобы размазать соус</p>
             )}
+            {/* лёгкий блеск, как от масла на горячей пицце */}
+            <div className="pb-sheen" />
             <div className="pb-pieces">
               {pieces.map((p) => {
                 const ingredient = byId.get(p.ingredientId);
@@ -792,7 +780,7 @@ export default function PizzaBuilder({
                       else handleKey(e, () => removePiece(p.uid));
                     }}
                   >
-                    <PieceFace ingredient={ingredient} />
+                    <IngredientArt ingredient={ingredient} seed={p.uid} />
                   </button>
                 );
               })}
@@ -821,7 +809,7 @@ export default function PizzaBuilder({
               }}
               aria-hidden="true"
             >
-              <PieceFace ingredient={ingredient} />
+              <IngredientArt ingredient={ingredient} seed={f.id} />
             </div>
           );
         })}
@@ -837,7 +825,7 @@ export default function PizzaBuilder({
             }}
             aria-hidden="true"
           >
-            <PieceFace ingredient={grabbed} />
+            <IngredientArt ingredient={grabbed} seed={grab.uid} />
           </div>
         )}
 
@@ -945,7 +933,9 @@ export default function PizzaBuilder({
               disabled={!c.isAvailable}
               onClick={() => toggleCheese(c.id)}
             >
-              <span className="pb-ing-icon">{c.emoji}</span>
+              <span className="pb-ing-icon">
+                <IngredientArt ingredient={c} />
+              </span>
               <span className="pb-ing-text">
                 <strong>{c.name}</strong>
                 <small>
