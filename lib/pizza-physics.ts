@@ -161,10 +161,9 @@ export interface Held {
   vy: number;
 }
 
-const GRAVITY = 4000; // px/с²: тянет кусочек вниз, чтобы он висел под курсором
-const AIR = 3; // сопротивление воздуха: как быстро затухают качели
+const GRAVITY = 6000; // px/с²: тянет кусочек вниз, чтобы он висел под курсором
+const AIR = 8; // «вязкость» качелей: как быстро кусочек перестаёт болтаться
 const SUBSTEP = 1 / 240; // считаем мелкими шагами — так точнее при быстрых рывках
-const HAND = 10; // «мягкость руки»: подвес догоняет курсор плавно, мелкая дрожь мыши не раскачивает кусочек
 
 // Угол ниточки: 0° — кусочек висит прямо под курсором
 function ropeAngle(h: Held) {
@@ -200,19 +199,24 @@ export function swing(h: Held, pointerX: number, pointerY: number, dt: number): 
   const fromX = h.px;
   const fromY = h.py;
   const before = h.angle;
-  // Куда подвес доедет за этот кадр: не сразу к курсору, а плавно догоняя его
-  const k = 1 - Math.exp(-HAND * dt);
-  const toX = fromX + (pointerX - fromX) * k;
-  const toY = fromY + (pointerY - fromY) * k;
+  // Точка хвата за кадр приезжает ровно под курсор — без запаздывания
+  const toX = pointerX;
+  const toY = pointerY;
 
   for (let i = 1; i <= steps; i++) {
-    // Курсор за кадр мог уехать далеко — двигаем подвес плавно, по шагам
+    // Курсор за кадр мог уехать далеко — внутри кадра двигаем подвес по шагам
+    const lastX = h.px;
+    const lastY = h.py;
     h.px = fromX + ((toX - fromX) * i) / steps;
     h.py = fromY + ((toY - fromY) * i) / steps;
 
-    // Верле: новый центр = центр + скорость + гравитация
-    const vx = (h.cx - h.prevX) * keep;
-    const vy = (h.cy - h.prevY) * keep;
+    // Верле: новый центр = центр + скорость + гравитация.
+    // Гасим только раскачивание относительно курсора, а не всё движение:
+    // так кусочек не отстаёт, когда ведёшь мышь, но быстро перестаёт болтаться.
+    const pvx = h.px - lastX; // насколько сдвинулся подвес за шаг
+    const pvy = h.py - lastY;
+    const vx = pvx + (h.cx - h.prevX - pvx) * keep;
+    const vy = pvy + (h.cy - h.prevY - pvy) * keep;
     h.prevX = h.cx;
     h.prevY = h.cy;
     h.cx += vx;
