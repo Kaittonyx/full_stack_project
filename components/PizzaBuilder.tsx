@@ -26,8 +26,9 @@ import { formatPrice } from "@/lib/labels";
 import {
   PIECE_RADIUS,
   clampSpeed,
-  follow,
+  grab as grabPiece,
   step,
+  swing,
   wallRadius,
   type Body,
   type Held,
@@ -47,8 +48,9 @@ interface Grab {
   ingredientId: string;
   fromPizza: boolean;
   sizePx: number; // размер кусочка в пикселях (как на пицце)
-  x: number; // где его взяли, px — чтобы в первом кадре он не мигнул в углу
+  x: number; // где центр кусочка в момент захвата, px — чтобы в первом кадре он не мигнул в углу
   y: number;
+  angle: number;
 }
 
 const SAUCE_COLORS: Record<string, string> = {
@@ -67,6 +69,8 @@ const DEFAULT_CHEESE = "rgba(255,228,140,.7)";
 const PIECE_SCALE = 0.075; // кусочек рисуется шириной 7.5% от пиццы (как font-size 7.5cqw)
 const TAP_MOVE = 6; // сдвиг меньше 6 px — это «нажатие», а не перетаскивание
 const TAP_TIME = 300; // мс
+const HELD_SCALE = 1.15; // в руке кусочек чуть крупнее — будто приподняли над пиццей
+const GRIP = 0.8; // держим на 80% радиуса от центра — то есть почти за самый верх
 
 // Свободное место для кусочка, добавленного кнопкой: пробуем 14 точек и берём ту,
 // что дальше всего от остальных кусочков
@@ -155,9 +159,15 @@ export default function PizzaBuilder({
       const h = held.current;
       const el = heldElRef.current;
       if (h && el) {
-        follow(h, pointer.current.x, pointer.current.y, dt);
-        if (reducedMotion.current) h.spin = 0;
-        el.style.transform = `translate(${h.x}px, ${h.y}px) translate(-50%, -50%) rotate(${h.angle}deg) scale(1.15)`;
+        if (reducedMotion.current) {
+          // Пользователь просил меньше анимации: кусочек просто висит под курсором
+          h.px = h.cx = pointer.current.x;
+          h.py = pointer.current.y;
+          h.cy = h.py + h.len;
+        } else {
+          swing(h, pointer.current.x, pointer.current.y, dt);
+        }
+        el.style.transform = `translate(${h.cx}px, ${h.cy}px) translate(-50%, -50%) rotate(${h.angle}deg) scale(${HELD_SCALE})`;
       }
 
       const list = [...bodies.current.values()];
@@ -322,14 +332,16 @@ export default function PizzaBuilder({
     const body = fromPizza ? bodies.current.get(uid) : undefined;
     if (fromPizza) bodies.current.delete(uid);
     pointer.current = { x: startX, y: startY };
-    held.current = { x: startX, y: startY, vx: 0, vy: 0, angle: body?.angle ?? 0, spin: body?.spin ?? 0 };
-    setGrab({ uid, ingredientId, fromPizza, sizePx, x: startX, y: startY });
+    const len = ((sizePx * HELD_SCALE) / 2) * GRIP; // длина «ниточки» в пикселях
+    held.current = grabPiece(startX, startY, len, body?.angle ?? 0);
+    setGrab({ uid, ingredientId, fromPizza, sizePx, x: startX, y: startY + len, angle: body?.angle ?? 0 });
     setOverPizza(isOverPizza(startX, startY));
 
     const onMove = (ev: PointerEvent) => {
       pointer.current = { x: ev.clientX, y: ev.clientY };
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > TAP_MOVE) moved = true;
-      setOverPizza(isOverPizza(ev.clientX, ev.clientY));
+      const h = held.current;
+      setOverPizza(h ? isOverPizza(h.cx, h.cy) : isOverPizza(ev.clientX, ev.clientY));
     };
 
     const finish = (ev: PointerEvent) => {
@@ -351,7 +363,7 @@ export default function PizzaBuilder({
       }
 
       const pizzaRect = pizzaRef.current?.getBoundingClientRect();
-      if (ev.type === "pointercancel" || !pizzaRect || !isOverPizza(h.x, h.y)) {
+      if (ev.type === "pointercancel" || !pizzaRect || !isOverPizza(h.cx, h.cy)) {
         // Унесли мимо пиццы: кусочек с пиццы убираем, новый не добавляем
         if (fromPizza) removePiece(uid);
         return;
@@ -361,8 +373,8 @@ export default function PizzaBuilder({
       const k = 100 / pizzaRect.width;
       const [vx, vy] = clampSpeed(h.vx * k, h.vy * k);
       putOnPizza(uid, ingredientId, {
-        x: (h.x - pizzaRect.left) * k,
-        y: (h.y - pizzaRect.top) * k,
+        x: (h.cx - pizzaRect.left) * k,
+        y: (h.cy - pizzaRect.top) * k,
         vx,
         vy,
         angle: h.angle,
@@ -579,7 +591,7 @@ export default function PizzaBuilder({
             className="pb-held"
             style={{
               fontSize: grab.sizePx,
-              transform: `translate(${grab.x}px, ${grab.y}px) translate(-50%, -50%) scale(1.15)`,
+              transform: `translate(${grab.x}px, ${grab.y}px) translate(-50%, -50%) rotate(${grab.angle}deg) scale(${HELD_SCALE})`,
             }}
             aria-hidden="true"
           >
@@ -673,8 +685,9 @@ export default function PizzaBuilder({
       {/* ===== Справа: ингредиенты ===== */}
       <aside className="card pb-panel">
         <p className="small muted">
-          Берите ингредиенты по одному кусочку и тащите на пиццу. Бросьте с
-          размаху — кусочек проскользит и закрутится. Порция — {PORTION_SIZE}{" "}
+          Берите ингредиенты по одному кусочку: он повиснет под курсором, как
+          на ниточке. Покрутите курсором — кусочек закружится вокруг него, а
+          если отпустить на лету, проскользит по пицце. Порция — {PORTION_SIZE}{" "}
           кусочков. Чтобы убрать кусочек, унесите его с пиццы или нажмите на
           него.
         </p>

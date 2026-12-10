@@ -136,43 +136,99 @@ export function step(bodies: Body[], dt: number, wall: number): boolean {
   return moving;
 }
 
-// ===== Кусочек в руке (тянем курсором) =====
-// Здесь координаты в пикселях экрана: кусочек ещё не лежит на пицце.
+// ===== Кусочек в руке: маятник =====
+// Кусочек держат за точку у его края (обычно за верх), и он висит под курсором,
+// как игрушка на ниточке. Курсор — точка подвеса. Повели курсор — кусочек раскачивается,
+// крутите курсор по кругу — кусочек вращается вокруг него, всегда «смотря» верхом на курсор.
+//
+// Считаем методом Верле: помним, где центр кусочка был в прошлом шаге и где сейчас.
+// Разница — это скорость. Потом «подтягиваем» центр к курсору, чтобы ниточка
+// всегда была одной длины. Такой способ не «взрывается» даже при резких рывках мыши.
+// Координаты здесь в пикселях экрана: кусочек ещё не лежит на пицце.
 
 export interface Held {
-  x: number; // где кусочек сейчас, px
-  y: number;
-  vx: number; // его скорость, px/с
+  px: number; // точка подвеса (курсор), px
+  py: number;
+  cx: number; // центр кусочка сейчас
+  cy: number;
+  prevX: number; // центр кусочка на прошлом шаге
+  prevY: number;
+  len: number; // длина «ниточки»: от точки хвата до центра кусочка, px
+  offset: number; // поворот кусочка относительно ниточки, градусы (0 — держим за верх)
+  angle: number; // итоговый поворот кусочка, градусы
+  spin: number; // скорость вращения, градусы/с — нужна для броска
+  vx: number; // скорость центра, px/с — тоже для броска
   vy: number;
-  angle: number;
-  spin: number; // градусы/с
 }
 
-const FOLLOW = 28; // как плотно кусочек следует за курсором (меньше — «тяжелее»)
-const SPIN_PER_SPEED = 0.55; // сколько градусов/с вращения даёт 1 px/с скорости
-const SPIN_UP = 7; // как быстро кусочек раскручивается при движении
-const SPIN_COAST = 1.1; // как медленно он затихает, когда курсор остановился
-const MAX_SPIN = 900;
+const GRAVITY = 2600; // px/с²: тянет кусочек вниз, чтобы он висел под курсором
+const AIR = 1.6; // сопротивление воздуха: как быстро затухают качели
+const SUBSTEP = 1 / 240; // считаем мелкими шагами — так точнее при быстрых рывках
 
-// Двигаем кусочек к курсору. Курсор дёрнули — кусочек раскрутился;
-// курсор остановили — кусочек ещё крутится по инерции и постепенно замирает.
-export function follow(h: Held, pointerX: number, pointerY: number, dt: number): void {
-  const k = 1 - Math.exp(-FOLLOW * dt);
-  const nx = h.x + (pointerX - h.x) * k;
-  const ny = h.y + (pointerY - h.y) * k;
-  if (dt > 0) {
-    // Скорость сглаживаем, иначе она «дрожит» от кадра к кадру
-    const smooth = 1 - Math.exp(-12 * dt);
-    h.vx += ((nx - h.x) / dt - h.vx) * smooth;
-    h.vy += ((ny - h.y) / dt - h.vy) * smooth;
+// Угол ниточки: 0° — кусочек висит прямо под курсором
+function ropeAngle(h: Held) {
+  return (-Math.atan2(h.cx - h.px, h.cy - h.py) * 180) / Math.PI;
+}
+
+// Взять кусочек за его верхнюю часть: центр кусочка оказывается прямо под курсором.
+// angle — текущий поворот кусочка (у кусочка с пиццы он уже есть): сохраняем его,
+// чтобы кусочек не «щёлкнул» при захвате.
+export function grab(pointerX: number, pointerY: number, len: number, angle = 0): Held {
+  return {
+    px: pointerX,
+    py: pointerY,
+    cx: pointerX,
+    cy: pointerY + len,
+    prevX: pointerX,
+    prevY: pointerY + len,
+    len,
+    offset: angle, // ниточка висит вертикально (угол 0), поэтому смещение = текущий поворот
+    angle,
+    spin: 0,
+    vx: 0,
+    vy: 0,
+  };
+}
+
+// Один кадр: точка подвеса переехала к курсору, кусочек качается за ней
+export function swing(h: Held, pointerX: number, pointerY: number, dt: number): void {
+  if (dt <= 0) return;
+  const steps = Math.max(1, Math.round(dt / SUBSTEP));
+  const s = dt / steps;
+  const keep = Math.exp(-AIR * s); // сколько скорости остаётся после шага
+  const fromX = h.px;
+  const fromY = h.py;
+  const before = h.angle;
+
+  for (let i = 1; i <= steps; i++) {
+    // Курсор за кадр мог уехать далеко — двигаем подвес плавно, по шагам
+    h.px = fromX + ((pointerX - fromX) * i) / steps;
+    h.py = fromY + ((pointerY - fromY) * i) / steps;
+
+    // Верле: новый центр = центр + скорость + гравитация
+    const vx = (h.cx - h.prevX) * keep;
+    const vy = (h.cy - h.prevY) * keep;
+    h.prevX = h.cx;
+    h.prevY = h.cy;
+    h.cx += vx;
+    h.cy += vy + GRAVITY * s * s;
+
+    // Ниточка не растягивается: ставим центр ровно на расстояние len от курсора
+    const dx = h.cx - h.px;
+    const dy = h.cy - h.py;
+    const d = Math.hypot(dx, dy) || 1;
+    h.cx = h.px + (dx / d) * h.len;
+    h.cy = h.py + (dy / d) * h.len;
   }
-  h.x = nx;
-  h.y = ny;
 
-  // Вращение «катится» в сторону движения по горизонтали
-  const target = Math.max(-MAX_SPIN, Math.min(MAX_SPIN, h.vx * SPIN_PER_SPEED));
-  const speedingUp = Math.abs(target) > Math.abs(h.spin) && Math.sign(target) === Math.sign(h.spin || target);
-  const rate = speedingUp ? SPIN_UP : SPIN_COAST;
-  h.spin += (target - h.spin) * (1 - Math.exp(-rate * dt));
-  h.angle = (h.angle + h.spin * dt) % 360;
+  // Скорость центра за последний шаг — с ней кусочек полетит, если его отпустить
+  h.vx = (h.cx - h.prevX) / s;
+  h.vy = (h.cy - h.prevY) / s;
+
+  // Кусочек всегда повёрнут к курсору той стороной, за которую его держат
+  h.angle = ropeAngle(h) + h.offset;
+  let turn = h.angle - before;
+  turn -= Math.round(turn / 360) * 360; // 359° → −1°: берём короткий путь
+  const smooth = 1 - Math.exp(-20 * dt);
+  h.spin += (turn / dt - h.spin) * smooth;
 }
