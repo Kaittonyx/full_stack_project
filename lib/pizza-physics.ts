@@ -161,9 +161,10 @@ export interface Held {
   vy: number;
 }
 
-const GRAVITY = 2600; // px/с²: тянет кусочек вниз, чтобы он висел под курсором
-const AIR = 1.6; // сопротивление воздуха: как быстро затухают качели
+const GRAVITY = 4000; // px/с²: тянет кусочек вниз, чтобы он висел под курсором
+const AIR = 3; // сопротивление воздуха: как быстро затухают качели
 const SUBSTEP = 1 / 240; // считаем мелкими шагами — так точнее при быстрых рывках
+const HAND = 10; // «мягкость руки»: подвес догоняет курсор плавно, мелкая дрожь мыши не раскачивает кусочек
 
 // Угол ниточки: 0° — кусочек висит прямо под курсором
 function ropeAngle(h: Held) {
@@ -199,11 +200,15 @@ export function swing(h: Held, pointerX: number, pointerY: number, dt: number): 
   const fromX = h.px;
   const fromY = h.py;
   const before = h.angle;
+  // Куда подвес доедет за этот кадр: не сразу к курсору, а плавно догоняя его
+  const k = 1 - Math.exp(-HAND * dt);
+  const toX = fromX + (pointerX - fromX) * k;
+  const toY = fromY + (pointerY - fromY) * k;
 
   for (let i = 1; i <= steps; i++) {
     // Курсор за кадр мог уехать далеко — двигаем подвес плавно, по шагам
-    h.px = fromX + ((pointerX - fromX) * i) / steps;
-    h.py = fromY + ((pointerY - fromY) * i) / steps;
+    h.px = fromX + ((toX - fromX) * i) / steps;
+    h.py = fromY + ((toY - fromY) * i) / steps;
 
     // Верле: новый центр = центр + скорость + гравитация
     const vx = (h.cx - h.prevX) * keep;
@@ -231,4 +236,36 @@ export function swing(h: Held, pointerX: number, pointerY: number, dt: number): 
   turn -= Math.round(turn / 360) * 360; // 359° → −1°: берём короткий путь
   const smooth = 1 - Math.exp(-20 * dt);
   h.spin += (turn / dt - h.spin) * smooth;
+}
+
+// ===== Кусочек бросили мимо пиццы: он проваливается сквозь экран =====
+// Кусочек «улетает от нас вглубь»: быстро уменьшается, продолжает лететь
+// и крутиться по инерции, а в конце тает. Падение ускоряется, как настоящее.
+
+export interface Falling {
+  x: number; // px
+  y: number;
+  vx: number; // px/с
+  vy: number;
+  angle: number;
+  spin: number;
+  t: number; // сколько секунд уже падает
+}
+
+export const FALL_TIME = 0.7; // секунд до исчезновения
+
+// Возвращает масштаб и прозрачность кусочка; done — пора убрать его со страницы
+export function fall(f: Falling, dt: number): { scale: number; opacity: number; done: boolean } {
+  f.t += dt;
+  const slow = Math.exp(-2.5 * dt); // в «глубине» кусочек замедляется по экрану
+  f.vx *= slow;
+  f.vy *= slow;
+  f.x += f.vx * dt;
+  f.y += f.vy * dt;
+  f.spin += Math.sign(f.spin || 1) * 360 * dt; // падая, кувыркается всё быстрее
+  f.angle = (f.angle + f.spin * dt) % 360;
+  const p = Math.min(1, f.t / FALL_TIME);
+  const scale = 1.15 * (1 - p * p); // p² — падение ускоряется
+  const opacity = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4;
+  return { scale, opacity, done: p >= 1 };
 }

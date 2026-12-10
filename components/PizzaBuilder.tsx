@@ -26,11 +26,13 @@ import { formatPrice } from "@/lib/labels";
 import {
   PIECE_RADIUS,
   clampSpeed,
+  fall,
   grab as grabPiece,
   step,
   swing,
   wallRadius,
   type Body,
+  type Falling,
   type Held,
 } from "@/lib/pizza-physics";
 import type { Ingredient } from "@/lib/types";
@@ -51,6 +53,14 @@ interface Grab {
   x: number; // где центр кусочка в момент захвата, px — чтобы в первом кадре он не мигнул в углу
   y: number;
   angle: number;
+}
+
+// Кусочек, брошенный мимо пиццы: рисуем, пока он проваливается сквозь экран
+interface Faller {
+  id: number;
+  ingredientId: string;
+  sizePx: number;
+  start: Falling;
 }
 
 const SAUCE_COLORS: Record<string, string> = {
@@ -126,6 +136,7 @@ export default function PizzaBuilder({
   const [pieces, setPieces] = useState<Piece[]>([]);
   const [grab, setGrab] = useState<Grab | null>(null); // что сейчас в руке
   const [overPizza, setOverPizza] = useState(true); // рука над пиццей или мимо
+  const [fallers, setFallers] = useState<Faller[]>([]); // проваливаются сквозь экран
   const [readyPrice, setReadyPrice] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -141,6 +152,7 @@ export default function PizzaBuilder({
   const pointer = useRef({ x: 0, y: 0 }); // где курсор
   const wall = useRef(wallRadius("classic"));
   const reducedMotion = useRef(false);
+  const falling = useRef(new Map<number, { f: Falling; el: HTMLElement | null }>());
 
   // Борт зависит от теста: у пышного он шире, и кусочки сами отъедут от края
   useEffect(() => {
@@ -168,6 +180,19 @@ export default function PizzaBuilder({
           swing(h, pointer.current.x, pointer.current.y, dt);
         }
         el.style.transform = `translate(${h.cx}px, ${h.cy}px) translate(-50%, -50%) rotate(${h.angle}deg) scale(${HELD_SCALE})`;
+      }
+
+      // Кусочки, брошенные мимо пиццы: уменьшаются, тают и исчезают
+      for (const [id, item] of falling.current) {
+        const { scale, opacity, done } = fall(item.f, dt);
+        if (item.el) {
+          item.el.style.transform = `translate(${item.f.x}px, ${item.f.y}px) translate(-50%, -50%) rotate(${item.f.angle}deg) scale(${scale})`;
+          item.el.style.opacity = String(opacity);
+        }
+        if (done) {
+          falling.current.delete(id);
+          setFallers((prev) => prev.filter((x) => x.id !== id));
+        }
       }
 
       const list = [...bodies.current.values()];
@@ -297,6 +322,11 @@ export default function PizzaBuilder({
     setReadyPrice(null);
   }
 
+  // Размер кусочка в пикселях: 7.5% от ширины пиццы
+  function rectSize() {
+    return (pizzaRef.current?.getBoundingClientRect().width ?? 400) * PIECE_SCALE;
+  }
+
   // Находится ли точка экрана над пиццей
   function isOverPizza(x: number, y: number) {
     const rect = pizzaRef.current?.getBoundingClientRect();
@@ -364,8 +394,13 @@ export default function PizzaBuilder({
 
       const pizzaRect = pizzaRef.current?.getBoundingClientRect();
       if (ev.type === "pointercancel" || !pizzaRect || !isOverPizza(h.cx, h.cy)) {
-        // Унесли мимо пиццы: кусочек с пиццы убираем, новый не добавляем
+        // Бросили мимо пиццы: кусочек проваливается сквозь экран и исчезает.
+        // Если он был на пицце — убираем его из состава.
         if (fromPizza) removePiece(uid);
+        const [vx, vy] = clampSpeed(h.vx, h.vy, 1500);
+        const start: Falling = { x: h.cx, y: h.cy, vx, vy, angle: h.angle, spin: h.spin, t: 0 };
+        falling.current.set(uid, { f: { ...start }, el: null });
+        setFallers((prev) => [...prev, { id: uid, ingredientId, sizePx: rectSize(), start }]);
         return;
       }
 
@@ -580,11 +615,34 @@ export default function PizzaBuilder({
             </div>
           </div>
           {grab?.fromPizza && !overPizza && (
-            <p className="pb-trash-hint">Отпустите — кусочек уберётся</p>
+            <p className="pb-trash-hint">Отпустите — кусочек провалится и исчезнет</p>
           )}
         </div>
 
-        {/* Кусочек в руке: летает над страницей за курсором */}
+        {/* Кусочки, брошенные мимо пиццы: проваливаются сквозь экран */}
+        {fallers.map((f) => {
+          const ingredient = byId.get(f.ingredientId);
+          if (!ingredient) return null;
+          return (
+            <div
+              key={f.id}
+              ref={(el) => {
+                const item = falling.current.get(f.id);
+                if (item) item.el = el;
+              }}
+              className="pb-held pb-falling"
+              style={{
+                fontSize: f.sizePx,
+                transform: `translate(${f.start.x}px, ${f.start.y}px) translate(-50%, -50%) rotate(${f.start.angle}deg) scale(${HELD_SCALE})`,
+              }}
+              aria-hidden="true"
+            >
+              <PieceFace ingredient={ingredient} />
+            </div>
+          );
+        })}
+
+        {/* Кусочек в руке: висит под курсором на «ниточке» */}
         {grab && grabbed && (
           <div
             ref={heldElRef}
@@ -688,8 +746,8 @@ export default function PizzaBuilder({
           Берите ингредиенты по одному кусочку: он повиснет под курсором, как
           на ниточке. Покрутите курсором — кусочек закружится вокруг него, а
           если отпустить на лету, проскользит по пицце. Порция — {PORTION_SIZE}{" "}
-          кусочков. Чтобы убрать кусочек, унесите его с пиццы или нажмите на
-          него.
+          кусочков. Чтобы убрать кусочек, бросьте его мимо пиццы — он
+          провалится сквозь экран — или просто нажмите на него.
         </p>
 
         <h3>Сыр</h3>

@@ -313,6 +313,11 @@
   will-change: transform;
 }
 
+/* падая «вглубь», кусочек теряет тень и чуть размывается */
+.pb-falling {
+  filter: blur(0.4px) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2));
+}
+
 :root.pb-grabbing,
 :root.pb-grabbing * {
   cursor: grabbing !important;
