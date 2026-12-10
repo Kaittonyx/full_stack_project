@@ -3,7 +3,7 @@
 .pb-layout {
   display: grid;
   gap: 24px;
-  grid-template-columns: 270px minmax(0, 1fr) 300px;
+  grid-template-columns: 300px minmax(0, 1fr) 280px;
   align-items: start;
 }
 
@@ -316,9 +316,20 @@
   pointer-events: none;
 }
 
-.pb-pizza-paint {
+/* Режим соуса: пицца красится кистью, начинка полупрозрачная и не мешает */
+.pb-mode-sauce {
   cursor: crosshair;
   touch-action: none; /* на телефоне палец размазывает соус, а не листает страницу */
+}
+
+.pb-mode-sauce .pb-pizza {
+  touch-action: none;
+}
+
+.pb-mode-sauce .pb-pieces {
+  opacity: 0.35;
+  pointer-events: none;
+  transition: opacity 0.2s;
 }
 
 .pb-brush {
@@ -511,9 +522,200 @@
   color: var(--muted);
 }
 
+/* --- шаги слева --- */
+
+.pb-steps-panel {
+  position: sticky;
+  top: 90px;
+  gap: 14px;
+}
+
+.pb-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--gray-soft, #f3ece6);
+}
+
+.pb-step {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.pb-step-num {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--line);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.pb-step-text {
+  font-size: 0.82rem;
+  line-height: 1.15;
+}
+
+.pb-step:hover {
+  color: var(--ink);
+}
+
+.pb-step[aria-current="step"] {
+  background: var(--card);
+  color: var(--brand);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.pb-step[aria-current="step"] .pb-step-num {
+  background: var(--brand);
+  color: #fff;
+}
+
+.pb-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100vh - 290px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.pb-step-body h3 {
+  margin-top: 4px;
+}
+
+.pb-next {
+  justify-content: center;
+}
+
+.pb-check {
+  margin-left: auto;
+  color: var(--brand);
+}
+
+/* --- доска: плашка режима и кнопки --- */
+
+.pb-mode {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
+.pb-board-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+
+.pb-board-tools .icon-btn {
+  background: var(--card);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+
+/* --- итог справа --- */
+
+.pb-summary {
+  position: sticky;
+  top: 90px;
+  gap: 12px;
+}
+
+.pb-summary .pb-price {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.pb-score {
+  display: grid;
+  gap: 2px;
+}
+
+.pb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pb-tags li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--gray-soft, #f3ece6);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.pb-wide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.pb-added {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--green, #16a34a);
+  border-radius: 14px;
+  background: var(--green-soft, #e8f7ee);
+  animation: pb-pop 0.2s ease-out;
+}
+
+.pb-added-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.pb-added-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--green, #16a34a);
+  color: #fff;
+}
+
 /* --- адаптив --- */
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   .pb-layout {
     grid-template-columns: 1fr 1fr;
   }
@@ -521,6 +723,15 @@
   .pb-center {
     grid-column: 1 / -1;
     order: -1;
+  }
+
+  .pb-steps-panel,
+  .pb-summary {
+    position: static;
+  }
+
+  .pb-step-body {
+    max-height: none;
   }
 }
 
@@ -542,4 +753,11 @@
 
 :root[data-theme="dark"] .pb-swatch-eraser {
   background: repeating-linear-gradient(45deg, #5a504a 0 4px, #3a322d 4px 8px);
+}
+
+/* в узкой карточке кнопки не должны вылезать за край */
+.pb-summary .pb-wide {
+  min-width: 0;
+  padding-inline: 14px;
+  white-space: normal;
 }

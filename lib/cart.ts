@@ -68,6 +68,13 @@ export interface PricedLine {
   emoji: string;
 }
 
+// «Фото» своей пиццы приходит из браузера, поэтому проверяем: это картинка
+// в формате data:image/... и не больше ~150 КБ. Иначе просто не показываем.
+const SNAPSHOT = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+export function safeSnapshot(image: unknown): string | undefined {
+  return typeof image === "string" && image.length <= 200_000 && SNAPSHOT.test(image) ? image : undefined;
+}
+
 // catalog — актуальное меню из базы. Цену считает только сервер.
 export function priceItem(item: CartItem, catalog: Product[]): PricedLine | null {
   if (item.kind === "custom") {
@@ -80,7 +87,7 @@ export function priceItem(item: CartItem, catalog: Product[]): PricedLine | null
         .map((id) => byId.get(id)?.name)
         .join(" + ") || undefined,
       ...r.cheeseIds.map((id) => byId.get(id)?.name),
-      ...r.toppings.filter((t) => t.count > 0).map((t) => `${byId.get(t.ingredientId)?.name} ×${t.count} кусочков`),
+      ...r.toppings.filter((t) => t.count > 0).map((t) => `${byId.get(t.ingredientId)?.name} ×${t.count}`),
     ]
       .filter(Boolean)
       .join(", ");
@@ -90,7 +97,8 @@ export function priceItem(item: CartItem, catalog: Product[]): PricedLine | null
       size: `${r.size} см`,
       details,
       unitPrice: calcPrice(r, ingredients),
-      emoji: "",
+      image: safeSnapshot(item.image),
+      emoji: "🍕",
     };
   }
 
@@ -217,5 +225,7 @@ export function toOrderItems(lines: PricedLine[]): OrderItem[] {
     details: l.details,
     quantity: l.item.quantity,
     unitPrice: l.unitPrice,
+    // «Фото» сохраняем только у своей пиццы: у обычных блюд картинка есть в меню
+    ...(l.item.kind === "custom" && l.image ? { image: l.image } : {}),
   }));
 }

@@ -1826,3 +1826,12 @@ select.select,
 .stat-tile .tier-badge {
   justify-self: start;
 }
+
+/* «Фото» своей пиццы из конструктора на карточке заказа на кухне */
+.ticket-pic {
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+}

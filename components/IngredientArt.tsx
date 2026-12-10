@@ -207,7 +207,7 @@ export default function IngredientArt({ ingredient, seed = 1 }: { ingredient: In
 // Общие градиенты для всех рисунков. Кладётся на страницу один раз.
 export function IngredientDefs() {
   return (
-    <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
+    <svg id="ia-defs" width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
       <defs>
         <radialGradient id="ia-pep" cx="40%" cy="35%" r="70%">
           <stop offset="0" stopColor="#e8573a" />

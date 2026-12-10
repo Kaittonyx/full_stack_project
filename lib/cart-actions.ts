@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { calcDiscount, getCartId, isValidRecipe, loadCart, priceItem, saveCart } from "./cart";
+import { calcDiscount, getCartId, isValidRecipe, loadCart, priceItem, safeSnapshot, saveCart } from "./cart";
 import { audit } from "./audit";
 import { getSession } from "./auth";
 import { addons, doughNames, MAX_LINE_QTY } from "./menu";
@@ -84,7 +84,11 @@ export async function addToCart(input: {
   return { ok };
 }
 
-export async function addCustomPizza(recipe: PizzaRecipeInput): Promise<{ ok: boolean; price?: number }> {
+// image — «фото» пиццы из конструктора (необязательно)
+export async function addCustomPizza(
+  recipe: PizzaRecipeInput,
+  image?: string,
+): Promise<{ ok: boolean; price?: number }> {
   const clean: PizzaRecipeInput = {
     doughId: String(recipe.doughId),
     size: Number(recipe.size),
@@ -97,7 +101,13 @@ export async function addCustomPizza(recipe: PizzaRecipeInput): Promise<{ ok: bo
   };
   if (!isValidRecipe(clean)) return { ok: false };
 
-  const item: CartItem = { key: `custom|${randomUUID()}`, kind: "custom", recipe: clean, quantity: 1 };
+  const item: CartItem = {
+    key: `custom|${randomUUID()}`,
+    kind: "custom",
+    recipe: clean,
+    image: safeSnapshot(image),
+    quantity: 1,
+  };
   const priced = priceItem(item, []);
   if (!priced) return { ok: false };
 

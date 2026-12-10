@@ -11,6 +11,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import Link from "next/link";
+import { ArrowRight, Brush, Check, ChevronRight, Eraser, Shuffle, ShoppingCart, Trash2 } from "lucide-react";
 import { addCustomPizza } from "@/lib/cart-actions";
 import {
   MAX_PER_INGREDIENT,
@@ -29,7 +30,7 @@ import {
   crustPercent,
   fall,
   grab as grabPiece,
-  step,
+  step as stepPhysics,
   swing,
   wallRadius,
   type Body,
@@ -44,6 +45,7 @@ import {
   fillAll as fillSauce,
   stroke as sauceStroke,
 } from "@/lib/sauce-paint";
+import { snapshotPizza } from "@/lib/pizza-snapshot";
 import type { Ingredient } from "@/lib/types";
 import IngredientArt, { CheeseLayer, IngredientDefs } from "./IngredientArt";
 
@@ -82,6 +84,15 @@ const SAUCE_COLORS: Record<string, string> = {
   "i-hot-sauce": "#b3130b",
 };
 const DEFAULT_SAUCE = "#e0643f";
+
+// Шаги конструктора. На шаге «Соус» включается кисть, на остальных — руки для начинки.
+type Step = "base" | "sauce" | "cheese" | "toppings";
+const STEPS: { id: Step; title: string; hint: string }[] = [
+  { id: "base", title: "Основа", hint: "Тесто и размер" },
+  { id: "sauce", title: "Соус", hint: "Размажьте кистью" },
+  { id: "cheese", title: "Сыр", hint: "Один или два" },
+  { id: "toppings", title: "Начинка", hint: "Перетащите кусочки" },
+];
 
 const PIECE_SCALE = 0.09; // font-size кусочка — 9% от ширины пиццы (как font-size 9cqw в CSS)
 const TAP_MOVE = 6; // сдвиг меньше 6 px — это «нажатие», а не перетаскивание
@@ -141,6 +152,8 @@ export default function PizzaBuilder({
   const [grab, setGrab] = useState<Grab | null>(null); // что сейчас в руке
   const [overPizza, setOverPizza] = useState(true); // рука над пиццей или мимо
   const [fallers, setFallers] = useState<Faller[]>([]); // проваливаются сквозь экран
+  const [step, setStep] = useState<Step>("base");
+  const sauceMode = step === "sauce"; // в режиме соуса пицца красится кистью, начинка не мешает
   const [readyPrice, setReadyPrice] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -207,7 +220,7 @@ export default function PizzaBuilder({
 
       const list = [...bodies.current.values()];
       if (list.length) {
-        step(list, dt, wall.current);
+        stepPhysics(list, dt, wall.current);
         for (const b of list) {
           const pieceEl = pieceEls.current.get(b.uid);
           if (pieceEl) placeOnPizza(pieceEl, b);
@@ -295,9 +308,9 @@ export default function PizzaBuilder({
   }
 
   // Нажали на пиццу (не на кусочек) — начинаем размазывать соус
-  function startPaint(e: ReactPointerEvent<HTMLDivElement>) {
-    if (e.button !== 0 || held.current) return;
-    if ((e.target as HTMLElement).closest(".pb-piece")) return; // кусочки берутся руками
+  function startPaint(e: ReactPointerEvent<HTMLElement>) {
+    if (e.button !== 0 || held.current || !sauceMode) return; // мажем только в режиме соуса
+    if ((e.target as HTMLElement).closest("button")) return; // кнопки на доске — не мазок
     const p = toPizza(e.clientX, e.clientY);
     if (!p) return;
     e.preventDefault();
@@ -307,8 +320,8 @@ export default function PizzaBuilder({
     setReadyPrice(null);
   }
 
-  function paintMove(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!held.current) moveBrush(e.clientX, e.clientY);
+  function paintMove(e: ReactPointerEvent<HTMLElement>) {
+    if (sauceMode && !held.current) moveBrush(e.clientX, e.clientY);
     const from = painting.current;
     const to = toPizza(e.clientX, e.clientY);
     if (!from || !to) return;
@@ -589,117 +602,216 @@ export default function PizzaBuilder({
   }
 
   const grabbed = grab ? byId.get(grab.ingredientId) : undefined;
+  const canOrder = cheeseIds.length > 0 || usedSauceIds.length > 0 || pieces.length > 0;
+  const stepIndex = STEPS.findIndex((s) => s.id === step);
+  const nextStep = STEPS[stepIndex + 1];
+
+  // В корзину: сначала «фотографируем» пиццу, потом отправляем рецепт на сервер
+  function addToCart() {
+    startTransition(async () => {
+      const el = pizzaRef.current;
+      const image = el
+        ? await snapshotPizza(
+            el,
+            sauces.flatMap((s) => sauceCanvases.current.get(s.id) ?? []),
+            crustPercent(doughId),
+          )
+        : undefined;
+      const res = await addCustomPizza(recipe, image);
+      setFailed(!res.ok);
+      setReadyPrice(res.ok ? (res.price ?? price) : null);
+    });
+  }
+
+  function clearToppings() {
+    bodies.current.clear();
+    setPieces([]);
+    setReadyPrice(null);
+  }
+
+  // ===== Панель текущего шага =====
+  function renderStep() {
+    if (step === "base")
+      return (
+        <>
+          <h3>Тесто</h3>
+          <div className="pb-options">
+            {doughs.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                className="pb-option"
+                aria-pressed={doughId === d.id}
+                onClick={() => chooseDough(d.id)}
+              >
+                <strong>{d.name}</strong>
+                <small>
+                  {d.hint}
+                  {d.extra > 0 ? ` · +${formatPrice(d.extra)}` : ""}
+                </small>
+              </button>
+            ))}
+          </div>
+          <h3>Размер</h3>
+          <div className="pb-sizes">
+            {sizes.map((s) => (
+              <button
+                key={s.value}
+                type="button"
+                className="pb-option"
+                aria-pressed={size === s.value}
+                onClick={() => {
+                  setSize(s.value);
+                  setReadyPrice(null);
+                }}
+              >
+                <strong>{s.value} см</strong>
+                <small>{formatPrice(s.price)}</small>
+              </button>
+            ))}
+          </div>
+        </>
+      );
+
+    if (step === "sauce")
+      return (
+        <>
+          <p className="small muted">
+            Выберите соус и водите по пицце с зажатой кнопкой. Можно несколько: новый соус вытесняет старый — так
+            получаются пиццы «половинками».
+          </p>
+          <div className="pb-sauces">
+            {sauces.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className="pb-option pb-sauce-btn"
+                aria-pressed={sauceId === s.id}
+                disabled={!s.isAvailable}
+                onClick={() => chooseSauce(s.id)}
+              >
+                <span className="pb-swatch" style={{ background: sauceColor(s.id) }} aria-hidden="true" />
+                <span className="pb-ing-text">
+                  <strong>{s.name}</strong>
+                  <small>
+                    {!s.isAvailable
+                      ? "Нет в наличии"
+                      : covers[s.id]
+                        ? `${covers[s.id]}% пиццы`
+                        : s.price > 0
+                          ? `+${formatPrice(s.price)}`
+                          : "Бесплатно"}
+                  </small>
+                </span>
+              </button>
+            ))}
+            <button
+              type="button"
+              className="pb-option pb-sauce-btn"
+              aria-pressed={sauceId === null}
+              onClick={() => chooseSauce(null)}
+            >
+              <span className="pb-swatch pb-swatch-eraser" aria-hidden="true" />
+              <span className="pb-ing-text">
+                <strong>Ластик</strong>
+                <small>стирает соус</small>
+              </span>
+            </button>
+          </div>
+          <div className="pb-sauce-tools">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={!sauceId}
+              onClick={() => {
+                const ctx = sauceId ? ctxOf(sauceId) : null;
+                if (!ctx || !sauceId) return;
+                fillSauce(ctx, otherCtxs(sauceId), sauceColor(sauceId));
+                measureSauces();
+                setReadyPrice(null);
+              }}
+            >
+              Залить всю пиццу
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={totalCover === 0} onClick={clearAllSauce}>
+              Стереть всё
+            </button>
+          </div>
+        </>
+      );
+
+    if (step === "cheese")
+      return (
+        <>
+          <p className="small muted">Сыр ложится поверх соуса. Можно взять два — получится «Сырный дуэт».</p>
+          <div className="pb-ing-list">
+            {cheeses.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className="pb-option pb-option-row"
+                aria-pressed={cheeseIds.includes(c.id)}
+                disabled={!c.isAvailable}
+                onClick={() => toggleCheese(c.id)}
+              >
+                <span className="pb-ing-icon">
+                  <IngredientArt ingredient={c} />
+                </span>
+                <span className="pb-ing-text">
+                  <strong>{c.name}</strong>
+                  <small>{c.isAvailable ? formatPrice(c.price) : "Нет в наличии"}</small>
+                </span>
+                {cheeseIds.includes(c.id) && <Check size={18} className="pb-check" aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
+        </>
+      );
+
+    return (
+      <>
+        <p className="small muted">
+          Тащите кусочки на пиццу по одному или просто нажимайте. Бросьте с размаху — кусочек проскользит. Чтобы убрать
+          кусочек, бросьте его мимо пиццы или нажмите на него. Порция — {PORTION_SIZE} кусочков.
+        </p>
+        <h3>Мясо</h3>
+        <div className="pb-ing-list">{meats.map(renderTopping)}</div>
+        <h3>Овощи и фрукты</h3>
+        <div className="pb-ing-list">{veggies.map(renderTopping)}</div>
+      </>
+    );
+  }
 
   return (
     <div className="pb-layout">
       <IngredientDefs />
-      {/* ===== Слева: тесто, размер, соус ===== */}
-      <aside className="card pb-panel">
-        <h3>Тесто</h3>
-        <div className="pb-options">
-          {doughs.map((d) => (
-            <button
-              key={d.id}
-              type="button"
-              className="pb-option"
-              aria-pressed={doughId === d.id}
-              onClick={() => chooseDough(d.id)}
-            >
-              <strong>{d.name}</strong>
-              <small>
-                {d.hint}
-                {d.extra > 0 ? ` · +${formatPrice(d.extra)}` : ""}
-              </small>
-            </button>
-          ))}
-        </div>
 
-        <h3>Размер</h3>
-        <div className="pb-sizes">
-          {sizes.map((s) => (
-            <button
-              key={s.value}
-              type="button"
-              className="pb-option"
-              aria-pressed={size === s.value}
-              onClick={() => {
-                setSize(s.value);
-                setReadyPrice(null);
-              }}
-            >
-              <strong>{s.value} см</strong>
-              <small>{formatPrice(s.price)}</small>
-            </button>
-          ))}
-        </div>
-
-        <h3>Соус</h3>
-        <p className="small muted">
-          Выберите соус и размажьте его курсором. Можно несколько: новый соус вытесняет старый, так
-          получаются пиццы «половинками».
-        </p>
-        <div className="pb-sauces">
-          {sauces.map((s) => (
+      {/* ===== Слева: шаги ===== */}
+      <aside className="card pb-panel pb-steps-panel">
+        <nav className="pb-steps" aria-label="Шаги конструктора">
+          {STEPS.map((s, i) => (
             <button
               key={s.id}
               type="button"
-              className="pb-option pb-sauce-btn"
-              aria-pressed={sauceId === s.id}
-              disabled={!s.isAvailable}
-              onClick={() => chooseSauce(s.id)}
+              className="pb-step"
+              title={s.hint}
+              aria-current={step === s.id ? "step" : undefined}
+              onClick={() => setStep(s.id)}
             >
-              <span className="pb-swatch" style={{ background: sauceColor(s.id) }} aria-hidden="true" />
-              <span className="pb-ing-text">
-                <strong>{s.name}</strong>
-                <small>
-                  {!s.isAvailable
-                    ? "Нет в наличии"
-                    : covers[s.id]
-                      ? `${covers[s.id]}% пиццы`
-                      : s.price > 0
-                        ? `+${formatPrice(s.price)}`
-                        : "Бесплатно"}
-                </small>
-              </span>
+              <span className="pb-step-num">{i + 1}</span>
+              <strong className="pb-step-text">{s.title}</strong>
             </button>
           ))}
-          <button
-            type="button"
-            className="pb-option pb-sauce-btn"
-            aria-pressed={sauceId === null}
-            onClick={() => chooseSauce(null)}
-          >
-            <span className="pb-swatch pb-swatch-eraser" aria-hidden="true" />
-            <span className="pb-ing-text">
-              <strong>Ластик</strong>
-              <small>Стирает соус кистью</small>
-            </span>
+        </nav>
+
+        <div className="pb-step-body">{renderStep()}</div>
+
+        {nextStep && (
+          <button type="button" className="btn btn-ghost pb-next" onClick={() => setStep(nextStep.id)}>
+            Дальше: {nextStep.title}
+            <ChevronRight size={18} aria-hidden="true" />
           </button>
-        </div>
-        <div className="pb-sauce-tools">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={!sauceId}
-            onClick={() => {
-              const ctx = sauceId ? ctxOf(sauceId) : null;
-              if (!ctx || !sauceId) return;
-              fillSauce(ctx, otherCtxs(sauceId), sauceColor(sauceId));
-              measureSauces();
-              setReadyPrice(null);
-            }}
-          >
-            Залить всю пиццу
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={totalCover === 0}
-            onClick={clearAllSauce}
-          >
-            Стереть всё
-          </button>
-        </div>
+        )}
       </aside>
 
       {/* ===== Посередине: пицца ===== */}
@@ -707,22 +819,53 @@ export default function PizzaBuilder({
         <div
           className={[
             "pb-board",
+            sauceMode ? "pb-mode-sauce" : "",
             grab ? "pb-board-active" : "",
             grab?.fromPizza && !overPizza ? "pb-board-trash" : "",
           ].join(" ")}
+          // В режиме соуса мазок можно начать где угодно на доске, даже у края пиццы
+          onPointerDown={startPaint}
+          onPointerMove={paintMove}
+          onPointerUp={endPaint}
+          onPointerCancel={endPaint}
+          onPointerLeave={() => {
+            if (brushRef.current) brushRef.current.style.opacity = "0";
+          }}
         >
+          {/* Режим: кисть для соуса или руки для начинки */}
+          <div className="pb-mode" aria-live="polite">
+            {sauceMode ? (
+              <>
+                {sauce ? <Brush size={15} aria-hidden="true" /> : <Eraser size={15} aria-hidden="true" />}
+                {sauce ? `Кисть: ${sauce.name.toLowerCase()}` : "Ластик"}
+              </>
+            ) : (
+              <>Начинку можно таскать руками</>
+            )}
+          </div>
+
+          {!sauceMode && pieces.length > 0 && (
+            <div className="pb-board-tools">
+              <button type="button" className="icon-btn" title="Встряхнуть" aria-label="Встряхнуть" onClick={shake}>
+                <Shuffle size={17} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                title="Убрать всю начинку"
+                aria-label="Убрать всю начинку"
+                onClick={clearToppings}
+              >
+                <Trash2 size={17} />
+              </button>
+            </div>
+          )}
+
           <div
             ref={pizzaRef}
-            className="pb-pizza pb-pizza-paint"
+            className="pb-pizza"
             data-dough={doughId}
-            style={{ width: `${(size / 35) * 92}%` }}
-            onPointerDown={startPaint}
-            onPointerMove={paintMove}
-            onPointerUp={endPaint}
-            onPointerCancel={endPaint}
-            onPointerLeave={() => {
-              if (brushRef.current) brushRef.current.style.opacity = "0";
-            }}
+            style={{ width: `${(size / 35) * 88}%` }}
           >
             <div className="pb-crust" />
             <div className="pb-base" />
@@ -745,20 +888,6 @@ export default function PizzaBuilder({
                 <CheeseLayer id={id} />
               </div>
             ))}
-            {!grab && (
-              <div
-                ref={brushRef}
-                className={`pb-brush${sauce ? "" : " pb-brush-eraser"}`}
-                style={{
-                  width: `${BRUSH * 2}%`,
-                  borderColor: sauce ? sauceColor(sauce.id) : undefined,
-                }}
-                aria-hidden="true"
-              />
-            )}
-            {sauce && totalCover < 5 && pieces.length === 0 && !grab && (
-              <p className="pb-paint-hint">Проведите по пицце, чтобы размазать соус</p>
-            )}
             {/* лёгкий блеск, как от масла на горячей пицце */}
             <div className="pb-sheen" />
             <div className="pb-pieces">
@@ -772,6 +901,7 @@ export default function PizzaBuilder({
                     ref={(el) => bindPiece(p.uid, el)}
                     type="button"
                     className="pb-piece"
+                    tabIndex={sauceMode ? -1 : 0}
                     aria-label={`Убрать: ${ingredient.name}`}
                     title="Перетащите или бросьте. Нажмите, чтобы убрать"
                     onPointerDown={(e) => startGrab(e, p.ingredientId, p.uid)}
@@ -785,6 +915,20 @@ export default function PizzaBuilder({
                 );
               })}
             </div>
+            {sauceMode && !grab && (
+              <div
+                ref={brushRef}
+                className={`pb-brush${sauce ? "" : " pb-brush-eraser"}`}
+                style={{
+                  width: `${BRUSH * 2}%`,
+                  borderColor: sauce ? sauceColor(sauce.id) : undefined,
+                }}
+                aria-hidden="true"
+              />
+            )}
+            {sauceMode && sauce && totalCover < 5 && (
+              <p className="pb-paint-hint">Проведите по пицце, чтобы размазать соус</p>
+            )}
           </div>
           {grab?.fromPizza && !overPizza && (
             <p className="pb-trash-hint">Отпустите — кусочек провалится и исчезнет</p>
@@ -828,129 +972,61 @@ export default function PizzaBuilder({
             <IngredientArt ingredient={grabbed} seed={grab.uid} />
           </div>
         )}
-
-        <div className="card pb-summary">
-          <div className="row-between">
-            <div>
-              <div
-                className="pb-stars"
-                role="img"
-                aria-label={`Оценка: ${score.stars} из 5`}
-              >
-                {"★".repeat(score.stars)}
-                <span>{"★".repeat(5 - score.stars)}</span>
-              </div>
-              <strong>{score.title}</strong>{" "}
-              <span className="muted small">· {score.points} баллов</span>
-            </div>
-            <div className="price pb-price">{formatPrice(price)}</div>
-          </div>
-
-          <p className="small muted">{summary.join(" · ")}</p>
-
-          {score.notes.length + sauceNotes.length > 0 && (
-            <ul className="pb-notes small">
-              {[...sauceNotes, ...score.notes].map((n) => (
-                <li key={n}>{n}</li>
-              ))}
-            </ul>
-          )}
-
-          <div className="row">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={pieces.length === 0}
-              onClick={() => {
-                bodies.current.clear();
-                setPieces([]);
-                setReadyPrice(null);
-              }}
-            >
-              Очистить начинку
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={pieces.length === 0}
-              onClick={shake}
-            >
-              Встряхнуть
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={
-                pending ||
-                (cheeseIds.length === 0 && usedSauceIds.length === 0 && pieces.length === 0)
-              }
-              onClick={() =>
-                startTransition(async () => {
-                  const res = await addCustomPizza(recipe);
-                  setFailed(!res.ok);
-                  setReadyPrice(res.ok ? (res.price ?? price) : null);
-                })
-              }
-            >
-              В корзину · {formatPrice(price)}
-            </button>
-          </div>
-
-          {readyPrice !== null && (
-            <p className="notice">
-              Пицца на {formatPrice(readyPrice)} добавлена в корзину.{" "}
-              <Link href="/cart" style={{ fontWeight: 700 }}>
-                Перейти в корзину
-              </Link>
-            </p>
-          )}
-          {failed && (
-            <p className="notice">
-              Не удалось добавить пиццу: проверьте состав.
-            </p>
-          )}
-        </div>
       </section>
 
-      {/* ===== Справа: ингредиенты ===== */}
-      <aside className="card pb-panel">
-        <p className="small muted">
-          Берите ингредиенты по одному кусочку: он повиснет под курсором, как
-          на ниточке. Покрутите курсором — кусочек закружится вокруг него, а
-          если отпустить на лету, проскользит по пицце. Порция — {PORTION_SIZE}{" "}
-          кусочков. Чтобы убрать кусочек, бросьте его мимо пиццы — он
-          провалится сквозь экран — или просто нажмите на него.
-        </p>
+      {/* ===== Справа: итог ===== */}
+      <aside className="card pb-panel pb-summary">
+        <h3>Ваша пицца</h3>
+        <div className="pb-price">{formatPrice(price)}</div>
 
-        <h3>Сыр</h3>
-        <div className="pb-ing-list">
-          {cheeses.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className="pb-option pb-option-row"
-              aria-pressed={cheeseIds.includes(c.id)}
-              disabled={!c.isAvailable}
-              onClick={() => toggleCheese(c.id)}
-            >
-              <span className="pb-ing-icon">
-                <IngredientArt ingredient={c} />
-              </span>
-              <span className="pb-ing-text">
-                <strong>{c.name}</strong>
-                <small>
-                  {c.isAvailable ? formatPrice(c.price) : "Нет в наличии"}
-                </small>
-              </span>
-            </button>
-          ))}
+        <div className="pb-score">
+          <div className="pb-stars" role="img" aria-label={`Оценка: ${score.stars} из 5`}>
+            {"★".repeat(score.stars)}
+            <span>{"★".repeat(5 - score.stars)}</span>
+          </div>
+          <span>
+            <strong>{score.title}</strong> <span className="muted small">· {score.points} баллов</span>
+          </span>
         </div>
 
-        <h3>Мясо</h3>
-        <div className="pb-ing-list">{meats.map(renderTopping)}</div>
+        <ul className="pb-tags">
+          {summary.map((t) => (
+            <li key={String(t)}>{t}</li>
+          ))}
+        </ul>
 
-        <h3>Овощи</h3>
-        <div className="pb-ing-list">{veggies.map(renderTopping)}</div>
+        {score.notes.length + sauceNotes.length > 0 && (
+          <ul className="pb-notes small">
+            {[...sauceNotes, ...score.notes].map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        )}
+
+        {readyPrice !== null ? (
+          <div className="pb-added" role="status">
+            <div className="pb-added-title">
+              <span className="pb-added-icon">
+                <Check size={18} aria-hidden="true" />
+              </span>
+              Пицца за {formatPrice(readyPrice)} в корзине
+            </div>
+            <Link href="/cart" className="btn btn-primary pb-wide">
+              <ShoppingCart size={18} aria-hidden="true" />
+              Перейти в корзину
+              <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+            <button type="button" className="btn btn-ghost pb-wide" onClick={() => setReadyPrice(null)}>
+              Собрать ещё одну
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="btn btn-primary pb-wide" disabled={pending || !canOrder} onClick={addToCart}>
+            <ShoppingCart size={18} aria-hidden="true" />
+            {pending ? "Добавляем…" : `В корзину · ${formatPrice(price)}`}
+          </button>
+        )}
+        {failed && <p className="notice">Не удалось добавить пиццу: проверьте состав.</p>}
       </aside>
     </div>
   );

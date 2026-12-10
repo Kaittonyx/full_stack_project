@@ -66,6 +66,7 @@ export interface OrderItem {
   details?: string; // тесто, допы, «без ...» — повар видит это на кухне
   quantity: number;
   unitPrice: number;
+  image?: string; // «фото» своей пиццы из конструктора (data:image/...)
 }
 
 export interface StatusChange {
@@ -97,6 +98,7 @@ export interface Order {
 export interface CartItem {
   key: string; // уникальный ключ комбинации товара и опций
   kind?: "product" | "custom"; // custom — пицца из конструктора
+  image?: string; // для custom: «фото» пиццы, какой её собрали
   productId?: string;
   size?: string;
   dough?: string;
