@@ -190,11 +190,13 @@
 .pb-pizza {
   --crust: 6%;
   position: relative;
+  width: 88%; /* размер 35 см; 25 и 30 см — через transform: scale() */
   aspect-ratio: 1;
   border-radius: 50%;
   container-type: inline-size;
-  filter: drop-shadow(0 10px 14px rgba(74, 38, 20, 0.3));
-  transition: width 0.25s ease;
+  box-shadow: 0 10px 24px rgba(74, 38, 20, 0.3);
+  transition: transform 0.25s ease;
+  will-change: transform;
 }
 
 .pb-pizza[data-dough="thin"] {
@@ -263,12 +265,10 @@
   inset: var(--crust);
   background: radial-gradient(circle at 40% 35%, #fbe2ae, #f1cd8c 70%, #e2b26b);
   box-shadow: inset 0 0 1.6cqw rgba(120, 70, 20, 0.35);
-  transition: inset 0.25s ease;
 }
 
 .pb-cheese {
   inset: calc(var(--crust) + 2.4%);
-  transition: inset 0.25s ease;
 }
 
 .pb-cheese-art {
@@ -285,7 +285,6 @@
     radial-gradient(ellipse 45% 30% at 32% 26%, rgba(255, 255, 255, 0.22), transparent 70%),
     radial-gradient(circle at 50% 50%, transparent 62%, rgba(80, 40, 10, 0.12));
   pointer-events: none;
-  transition: inset 0.25s ease;
 }
 
 /* рисунок ингредиента: размер задаёт font-size родителя */
@@ -530,59 +529,97 @@
   gap: 14px;
 }
 
-.pb-steps {
+/* Степпер: кружки с номерами, соединённые линией. Сделанный шаг — с галочкой. */
+.pb-stepper {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  padding: 4px;
-  border-radius: 14px;
-  background: var(--gray-soft, #f3ece6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.pb-step {
-  display: grid;
-  justify-items: center;
-  gap: 3px;
-  padding: 8px 4px;
+.pb-stepper li {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+/* линия к следующему шагу */
+.pb-stepper li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 17px;
+  left: calc(50% + 20px);
+  right: calc(-50% + 20px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.pb-stepper li.is-done:not(:last-child)::after {
+  background: var(--brand);
+}
+
+.pb-stepper-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
   border: 0;
-  border-radius: 10px;
-  background: transparent;
+  background: none;
   color: var(--muted);
   font: inherit;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
-.pb-step-num {
+.pb-stepper-dot {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--line);
   border-radius: 50%;
-  background: var(--line);
-  color: var(--ink);
-  font-size: 0.8rem;
-  font-weight: 800;
-}
-
-.pb-step-text {
-  font-size: 0.82rem;
-  line-height: 1.15;
-}
-
-.pb-step:hover {
-  color: var(--ink);
-}
-
-.pb-step[aria-current="step"] {
   background: var(--card);
-  color: var(--brand);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  color: var(--ink);
+  font-weight: 800;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
 }
 
-.pb-step[aria-current="step"] .pb-step-num {
+.pb-stepper-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.pb-stepper-btn:hover .pb-stepper-dot {
+  border-color: var(--brand);
+}
+
+.is-done .pb-stepper-dot {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.pb-stepper-btn[aria-current="step"] {
+  color: var(--ink);
+}
+
+.pb-stepper-btn[aria-current="step"] .pb-stepper-dot {
+  border-color: var(--brand);
   background: var(--brand);
   color: #fff;
+  transform: scale(1.08);
+  box-shadow: 0 4px 12px rgba(214, 56, 31, 0.3);
+}
+
+.pb-step-hint {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-align: center;
 }
 
 .pb-step-body {

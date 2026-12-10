@@ -5,7 +5,7 @@
 // (пятнышки жира, форма, цвет перца), чтобы кусочки не выглядели одинаковыми копиями.
 // Градиенты описаны один раз в <IngredientDefs />, а кусочки ссылаются на них по id.
 
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { Ingredient } from "@/lib/types";
 
 // Простой генератор «случайных» чисел от seed: одинаковый seed — одинаковый кусочек
@@ -248,68 +248,65 @@ export function IngredientDefs() {
   );
 }
 
-// Слой расплавленного сыра: много неровных «лужиц» по всей пицце, между ними
-// проглядывает соус — как на настоящей пицце. Сверху несколько румяных подпалин.
-// Форма лужиц постоянная (seed зависит от сыра), поэтому сыр не «прыгает» при перерисовке.
-const CHEESE_LOOK: Record<string, { color: string; edge: string; seed: number; size: number }> = {
-  "i-mozzarella": { color: "#ffe6a0", edge: "#efc871", seed: 7, size: 7.4 },
-  "i-cheddar": { color: "#ffb447", edge: "#ec8f1c", seed: 13, size: 5.6 },
+// Слой расплавленного сыра без размытия (размытие в Safari давало «мыло» и серый квадрат).
+// Крупные неровные «лужицы» перекрываются и сливаются в один слой сыра, а между ними
+// проглядывает соус. Сначала рисуем все лужицы цветом края чуть крупнее, потом поверх —
+// сами лужицы: так край виден только снаружи, а внутри сыр сплошной. Глянец даёт градиент.
+// Форма постоянная (seed зависит от сыра), поэтому сыр не «прыгает» при перерисовке.
+const CHEESE_LOOK: Record<string, { light: string; mid: string; edge: string; seed: number; size: number; step: number }> = {
+  "i-mozzarella": { light: "#fff6d6", mid: "#fbe3a2", edge: "#e8b95c", seed: 7, size: 10, step: 15 },
+  "i-cheddar": { light: "#ffd27a", mid: "#f9ab37", edge: "#d9821a", seed: 13, size: 7.5, step: 16 },
 };
 
-export function CheeseLayer({ id }: { id: string }) {
+function CheeseLayerImpl({ id }: { id: string }) {
   const look = CHEESE_LOOK[id] ?? CHEESE_LOOK["i-mozzarella"];
   const r = rand(look.seed);
 
-  // Точки по сетке с небольшим сдвигом: так лужицы ложатся ровно по всей пицце
-  const spots: { x: number; y: number; size: number; path: string }[] = [];
-  const step = 11;
-  for (let y = -44; y <= 44; y += step) {
-    for (let x = -44; x <= 44; x += step) {
-      const px = x + (r() - 0.5) * step * 0.9 + ((y / step) % 2 ? step / 2 : 0);
-      const py = y + (r() - 0.5) * step * 0.9;
-      if (Math.hypot(px, py) > 43) continue;
-      spots.push({ x: px, y: py, size: look.size * (0.75 + r() * 0.5), path: blob(r, 1, 0.55, 7) });
+  // Центры лужиц по сетке со сдвигом: ложатся по всей пицце, но не ровными рядами
+  const spots: { x: number; y: number; size: number; rot: number; path: string }[] = [];
+  for (let y = -42; y <= 42; y += look.step) {
+    for (let x = -42; x <= 42; x += look.step) {
+      const px = x + (r() - 0.5) * look.step + ((y / look.step) % 2 ? look.step / 2 : 0);
+      const py = y + (r() - 0.5) * look.step;
+      if (Math.hypot(px, py) > 40) continue;
+      if (r() < 0.18) continue; // кое-где сыра нет — там виден соус
+      spots.push({ x: px, y: py, size: look.size * (0.7 + r() * 0.6), rot: r() * 360, path: blob(r, 1, 0.7, 8) });
     }
   }
-  // Подпалины только на моцарелле: она румянится в печи
+  // Румяные пятнышки (только у моцареллы — она подрумянивается в печи)
   const toast =
     id === "i-mozzarella"
-      ? Array.from({ length: 9 }, () => {
+      ? Array.from({ length: 12 }, () => {
           const a = r() * Math.PI * 2;
-          const d = Math.sqrt(r()) * 38;
-          return { x: Math.cos(a) * d, y: Math.sin(a) * d, size: 1.6 + r() * 1.8, path: blob(r, 1, 0.6, 6) };
+          const d = Math.sqrt(r()) * 36;
+          return { x: Math.cos(a) * d, y: Math.sin(a) * d, size: 1.2 + r() * 1.6, path: blob(r, 1, 0.6, 6) };
         })
       : [];
-  const blurId = `ia-melt-${id}`;
+  const gloss = `ia-gloss-${id}`;
+  const place = (s: { x: number; y: number; size: number; rot?: number }, k = 1) =>
+    `translate(${s.x.toFixed(1)} ${s.y.toFixed(1)}) rotate(${(s.rot ?? 0).toFixed(0)}) scale(${(s.size * k).toFixed(2)})`;
 
   return (
     <svg className="pb-cheese-art" viewBox="-50 -50 100 100" aria-hidden="true">
       <defs>
-        <filter id={blurId} x="-10%" y="-10%" width="120%" height="120%">
-          <feGaussianBlur stdDeviation="0.35" />
-        </filter>
+        {/* глянец: светлее сверху-слева, как блик на расплавленном сыре */}
+        <radialGradient id={gloss} cx="35%" cy="30%" r="80%">
+          <stop offset="0" stopColor={look.light} />
+          <stop offset="1" stopColor={look.mid} />
+        </radialGradient>
       </defs>
-      <g filter={`url(#${blurId})`} opacity={0.93}>
-        {spots.map((s, i) => (
-          <path
-            key={i}
-            d={s.path}
-            transform={`translate(${s.x.toFixed(1)} ${s.y.toFixed(1)}) scale(${s.size.toFixed(2)})`}
-            fill={look.color}
-            stroke={look.edge}
-            strokeWidth={0.1}
-          />
-        ))}
-        {toast.map((t, i) => (
-          <path
-            key={`t${i}`}
-            d={t.path}
-            transform={`translate(${t.x.toFixed(1)} ${t.y.toFixed(1)}) scale(${t.size.toFixed(2)})`}
-            fill="#c98a3c"
-            opacity={0.45}
-          />
-        ))}
-      </g>
+      {spots.map((s, i) => (
+        <path key={`e${i}`} d={s.path} transform={place(s, 1.08)} fill={look.edge} opacity={0.55} />
+      ))}
+      {spots.map((s, i) => (
+        <path key={`f${i}`} d={s.path} transform={place(s)} fill={`url(#${gloss})`} />
+      ))}
+      {toast.map((t, i) => (
+        <path key={`t${i}`} d={t.path} transform={place(t)} fill="#c27a2c" opacity={0.55} />
+      ))}
     </svg>
   );
 }
+
+// memo: сыр перерисовывается только когда меняется сам сыр, а не при каждом движении мыши
+export const CheeseLayer = memo(CheeseLayerImpl);

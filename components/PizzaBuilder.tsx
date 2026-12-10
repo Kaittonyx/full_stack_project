@@ -88,10 +88,10 @@ const DEFAULT_SAUCE = "#e0643f";
 // Шаги конструктора. На шаге «Соус» включается кисть, на остальных — руки для начинки.
 type Step = "base" | "sauce" | "cheese" | "toppings";
 const STEPS: { id: Step; title: string; hint: string }[] = [
-  { id: "base", title: "Основа", hint: "Тесто и размер" },
-  { id: "sauce", title: "Соус", hint: "Размажьте кистью" },
-  { id: "cheese", title: "Сыр", hint: "Один или два" },
-  { id: "toppings", title: "Начинка", hint: "Перетащите кусочки" },
+  { id: "base", title: "Основа", hint: "Шаг 1 из 4 · выберите тесто и размер" },
+  { id: "sauce", title: "Соус", hint: "Шаг 2 из 4 · размажьте соус кистью" },
+  { id: "cheese", title: "Сыр", hint: "Шаг 3 из 4 · один или два сыра" },
+  { id: "toppings", title: "Начинка", hint: "Шаг 4 из 4 · разложите кусочки" },
 ];
 
 const PIECE_SCALE = 0.09; // font-size кусочка — 9% от ширины пиццы (как font-size 9cqw в CSS)
@@ -604,6 +604,13 @@ export default function PizzaBuilder({
   const grabbed = grab ? byId.get(grab.ingredientId) : undefined;
   const canOrder = cheeseIds.length > 0 || usedSauceIds.length > 0 || pieces.length > 0;
   const stepIndex = STEPS.findIndex((s) => s.id === step);
+  // Какие шаги уже сделаны — у них в степпере галочка
+  const stepDone: Record<Step, boolean> = {
+    base: stepIndex > 0,
+    sauce: usedSauceIds.length > 0,
+    cheese: cheeseIds.length > 0,
+    toppings: pieces.length > 0,
+  };
   const nextStep = STEPS[stepIndex + 1];
 
   // В корзину: сначала «фотографируем» пиццу, потом отправляем рецепт на сервер
@@ -788,21 +795,25 @@ export default function PizzaBuilder({
 
       {/* ===== Слева: шаги ===== */}
       <aside className="card pb-panel pb-steps-panel">
-        <nav className="pb-steps" aria-label="Шаги конструктора">
+        <ol className="pb-stepper" aria-label="Шаги конструктора">
           {STEPS.map((s, i) => (
-            <button
-              key={s.id}
-              type="button"
-              className="pb-step"
-              title={s.hint}
-              aria-current={step === s.id ? "step" : undefined}
-              onClick={() => setStep(s.id)}
-            >
-              <span className="pb-step-num">{i + 1}</span>
-              <strong className="pb-step-text">{s.title}</strong>
-            </button>
+            <li key={s.id} className={stepDone[s.id] ? "is-done" : undefined}>
+              <button
+                type="button"
+                className="pb-stepper-btn"
+                title={s.hint}
+                aria-current={step === s.id ? "step" : undefined}
+                onClick={() => setStep(s.id)}
+              >
+                <span className="pb-stepper-dot">
+                  {stepDone[s.id] && step !== s.id ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : i + 1}
+                </span>
+                <span className="pb-stepper-label">{s.title}</span>
+              </button>
+            </li>
           ))}
-        </nav>
+        </ol>
+        <p className="pb-step-hint">{STEPS[stepIndex].hint}</p>
 
         <div className="pb-step-body">{renderStep()}</div>
 
@@ -865,12 +876,16 @@ export default function PizzaBuilder({
             ref={pizzaRef}
             className="pb-pizza"
             data-dough={doughId}
-            style={{ width: `${(size / 35) * 88}%` }}
+            // Размер меняем через transform: это анимирует видеокарта, без пересчёта всей пиццы
+            style={{ transform: `scale(${size / 35})` }}
           >
             <div className="pb-crust" />
             <div className="pb-base" />
             {/* Соусы, которые размазал сам пользователь: у каждого свой холст */}
-            {sauces.map((s) => (
+            {/* Холст создаём только для соусов, которые уже размазаны или сейчас в кисти */}
+            {sauces
+              .filter((s) => covers[s.id] || s.id === sauceId)
+              .map((s) => (
               <canvas
                 key={s.id}
                 ref={(el) => {
