@@ -533,3 +533,13 @@
 .pb-sauce-btn small {
   white-space: nowrap;
 }
+
+/* --- тёмная тема: тёмная «скатерть» под пиццей --- */
+:root[data-theme="dark"] .pb-board {
+  border-color: var(--line);
+  background: repeating-conic-gradient(#2b211c 0 25%, #211915 0 50%) 0 0 / 56px 56px;
+}
+
+:root[data-theme="dark"] .pb-swatch-eraser {
+  background: repeating-linear-gradient(45deg, #5a504a 0 4px, #3a322d 4px 8px);
+}

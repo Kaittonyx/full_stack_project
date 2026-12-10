@@ -1388,7 +1388,7 @@ tr:last-child td {
 
 :root[data-theme="dark"] .product-pic,
 :root[data-theme="dark"] .modal-pic {
-  background: linear-gradient(135deg, #fff3e8, #ffe1d6);
+  background: radial-gradient(circle at 30% 20%, var(--pic-from), var(--pic-to));
 }
 .snow {
   position: fixed;
@@ -1426,7 +1426,7 @@ tr:last-child td {
 
 :root[data-theme="dark"] .extra-img {
   mix-blend-mode: normal;
-  background: #fff;
+  background: transparent;
   border-radius: 12px;
   padding: 4px;
 }
@@ -2372,4 +2372,20 @@ html.modal-open body {
     grid-column: 2 / 3;
     justify-items: start;
   }
+}
+/* ===== Тёмная тема: картинки на тёмном фоне =====
+   У фотографий в public/images фон прозрачный, поэтому подложка под ними может быть тёмной.
+   Режим multiply (им прятали белый фон на светлой теме) на тёмном фоне затемнил бы еду — выключаем. */
+:root[data-theme="dark"] .product-pic img,
+:root[data-theme="dark"] .pizza-wrap,
+:root[data-theme="dark"] .dish-img,
+:root[data-theme="dark"] .detail-pic img,
+:root[data-theme="dark"] .order-thumb img {
+  mix-blend-mode: normal;
+}
+
+:root[data-theme="dark"] .detail-pic,
+:root[data-theme="dark"] .order-thumb {
+  background: radial-gradient(circle at 30% 20%, var(--pic-from), var(--pic-to));
+  color: var(--muted);
 }
