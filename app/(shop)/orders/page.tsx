@@ -109,7 +109,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
 
                                     <ul className="order-lines">
                                         {o.items.map((i, idx) => {
-                                            const image = imageByName.get(i.name);
+                                            const image = i.image ?? imageByName.get(i.name);
                                             const rated = ratingByDish.get(i.name);
                                             return (
                                                 <li key={idx} className="order-line">

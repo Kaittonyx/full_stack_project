@@ -2,7 +2,7 @@
 // Цены в корзине не хранятся — их всегда считает сервер по каталогу.
 
 import { cookies } from "next/headers";
-import { calcPrice, doughs, MAX_PER_INGREDIENT, MAX_TOTAL_PIECES, sizes } from "./builder";
+import { calcPrice, doughs, MAX_PER_INGREDIENT, MAX_TOTAL_PIECES, recipeSauces, sizes } from "./builder";
 import { ingredients } from "./data";
 import { prisma } from "./prisma";
 import { getProducts } from "./products-db";
@@ -68,6 +68,13 @@ export interface PricedLine {
   emoji: string;
 }
 
+// «Фото» своей пиццы приходит из браузера, поэтому проверяем: это картинка
+// в формате data:image/... и не больше ~150 КБ. Иначе просто не показываем.
+const SNAPSHOT = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+export function safeSnapshot(image: unknown): string | undefined {
+  return typeof image === "string" && image.length <= 200_000 && SNAPSHOT.test(image) ? image : undefined;
+}
+
 // catalog — актуальное меню из базы. Цену считает только сервер.
 export function priceItem(item: CartItem, catalog: Product[]): PricedLine | null {
   if (item.kind === "custom") {
@@ -76,9 +83,11 @@ export function priceItem(item: CartItem, catalog: Product[]): PricedLine | null
     const byId = new Map(ingredients.map((i) => [i.id, i]));
     const details = [
       doughs.find((d) => d.id === r.doughId)?.name,
-      r.sauceId ? byId.get(r.sauceId)?.name : undefined,
+      recipeSauces(r)
+        .map((id) => byId.get(id)?.name)
+        .join(" + ") || undefined,
       ...r.cheeseIds.map((id) => byId.get(id)?.name),
-      ...r.toppings.filter((t) => t.count > 0).map((t) => `${byId.get(t.ingredientId)?.name} ×${t.count} кусочков`),
+      ...r.toppings.filter((t) => t.count > 0).map((t) => `${byId.get(t.ingredientId)?.name} ×${t.count}`),
     ]
       .filter(Boolean)
       .join(", ");
@@ -88,7 +97,8 @@ export function priceItem(item: CartItem, catalog: Product[]): PricedLine | null
       size: `${r.size} см`,
       details,
       unitPrice: calcPrice(r, ingredients),
-      emoji: "",
+      image: safeSnapshot(item.image),
+      emoji: "🍕",
     };
   }
 
@@ -127,7 +137,9 @@ export function isValidRecipe(r: PizzaRecipeInput): boolean {
   if (!doughs.some((d) => d.id === r.doughId)) return false;
   if (!sizes.some((s) => s.value === r.size)) return false;
   const usable = new Map(ingredients.filter((i) => i.isAvailable).map((i) => [i.id, i]));
-  if (r.sauceId && usable.get(r.sauceId)?.type !== "sauce") return false;
+  const sauceIds = recipeSauces(r);
+  if (new Set(sauceIds).size !== sauceIds.length) return false; // один соус дважды — подделка
+  if (!sauceIds.every((id) => usable.get(id)?.type === "sauce")) return false;
   if (new Set(r.cheeseIds).size !== r.cheeseIds.length) return false;
   if (!r.cheeseIds.every((id) => usable.get(id)?.type === "cheese")) return false;
   let total = 0;
@@ -213,5 +225,7 @@ export function toOrderItems(lines: PricedLine[]): OrderItem[] {
     details: l.details,
     quantity: l.item.quantity,
     unitPrice: l.unitPrice,
+    // «Фото» сохраняем только у своей пиццы: у обычных блюд картинка есть в меню
+    ...(l.item.kind === "custom" && l.image ? { image: l.image } : {}),
   }));
 }

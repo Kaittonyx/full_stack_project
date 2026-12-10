@@ -13,7 +13,7 @@ export default function BuilderPage() {
       <div className="page-head">
         <h1>Конструктор пиццы</h1>
         <p className="muted">
-          Выберите тесто и соус слева, затем перетащите ингредиенты справа на пиццу или просто нажимайте на них.
+          Соберите пиццу сами по шагам: основа, соус, сыр, начинка. Мы приготовим и привезём ровно то, что вы собрали.
         </p>
       </div>
       <PizzaBuilder ingredients={ingredients} />

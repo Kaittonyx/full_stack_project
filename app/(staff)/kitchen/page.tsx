@@ -92,6 +92,11 @@ export default async function KitchenPage() {
                                         <ul>
                                             {o.items.map((i, idx) => (
                                                 <li key={idx}>
+                                                    {/* своя пицца из конструктора: повар видит, как её собрали */}
+                                                    {i.image && (
+                                                        // eslint-disable-next-line @next/next/no-img-element
+                                                        <img className="ticket-pic" src={i.image} alt="Как клиент собрал пиццу" />
+                                                    )}
                                                     {i.name}
                                                     {i.size ? `, ${i.size}` : ""} ×{i.quantity}
                                                     {i.details && <div className="detail">{i.details}</div>}

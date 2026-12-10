@@ -3,7 +3,7 @@
 .pb-layout {
   display: grid;
   gap: 24px;
-  grid-template-columns: 270px minmax(0, 1fr) 300px;
+  grid-template-columns: 300px minmax(0, 1fr) 280px;
   align-items: start;
 }
 
@@ -98,6 +98,7 @@
 }
 
 .pb-ing-main {
+  touch-action: none; /* на телефоне палец тащит кусочек, а не прокручивает страницу */
   flex: 1;
   display: flex;
   align-items: center;
@@ -157,16 +158,6 @@
   cursor: pointer;
 }
 
-/* --- пепперони рисуем кружком, размер задаёт font-size родителя --- */
-
-.pb-pepperoni {
-  display: block;
-  width: 1.05em;
-  height: 1.05em;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ee6044, #b02a1a 72%);
-  box-shadow: inset 0 0 0 0.07em #8a1c10;
-}
 
 /* --- стол и пицца --- */
 
@@ -199,11 +190,13 @@
 .pb-pizza {
   --crust: 6%;
   position: relative;
+  width: 88%; /* размер 35 см; 25 и 30 см — через transform: scale() */
   aspect-ratio: 1;
   border-radius: 50%;
   container-type: inline-size;
-  filter: drop-shadow(0 10px 14px rgba(74, 38, 20, 0.3));
-  transition: width 0.25s ease;
+  box-shadow: 0 10px 24px rgba(74, 38, 20, 0.3);
+  transition: transform 0.25s ease;
+  will-change: transform;
 }
 
 .pb-pizza[data-dough="thin"] {
@@ -221,46 +214,203 @@
 
 .pb-crust,
 .pb-base,
-.pb-sauce,
 .pb-cheese {
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
 }
 
+/* Борт: золотистый, с подпалинами от печи и светлым «гребнем» */
 .pb-crust {
   inset: 0;
-  background: radial-gradient(circle at 35% 30%, #efc27a, #d48f3a 75%);
+  background:
+    radial-gradient(circle at 18% 30%, rgba(120, 60, 18, 0.45) 0 1.4%, transparent 2.6%),
+    radial-gradient(circle at 82% 22%, rgba(120, 60, 18, 0.4) 0 1.2%, transparent 2.4%),
+    radial-gradient(circle at 90% 64%, rgba(120, 60, 18, 0.45) 0 1.6%, transparent 2.8%),
+    radial-gradient(circle at 12% 70%, rgba(120, 60, 18, 0.35) 0 1.2%, transparent 2.2%),
+    radial-gradient(circle at 46% 6%, rgba(120, 60, 18, 0.4) 0 1.3%, transparent 2.5%),
+    radial-gradient(circle at 58% 95%, rgba(120, 60, 18, 0.4) 0 1.5%, transparent 2.7%),
+    radial-gradient(circle at 35% 30%, #f6d08a, #e0a14f 55%, #b8732c 88%, #9a5c22);
+  box-shadow:
+    inset 0 0 0 1.2cqw rgba(255, 226, 160, 0.35),
+    inset 0 -1cqw 2cqw rgba(90, 45, 10, 0.35);
 }
 
 .pb-pizza[data-dough="thin"] .pb-crust {
-  background: radial-gradient(circle at 35% 30%, #f3d08f, #dca64f 75%);
+  background:
+    radial-gradient(circle at 20% 28%, rgba(120, 60, 18, 0.5) 0 1%, transparent 2%),
+    radial-gradient(circle at 84% 66%, rgba(120, 60, 18, 0.5) 0 1.1%, transparent 2.1%),
+    radial-gradient(circle at 50% 4%, rgba(120, 60, 18, 0.45) 0 0.9%, transparent 1.9%),
+    radial-gradient(circle at 35% 30%, #f7d79a, #e3b061 65%, #c4853a);
 }
 
-/* сырный борт: «пузырьки» сыра по краю */
+.pb-pizza[data-dough="fluffy"] .pb-crust {
+  box-shadow:
+    inset 0 0 0 2cqw rgba(255, 226, 160, 0.45),
+    inset 0 -1.4cqw 2.6cqw rgba(90, 45, 10, 0.35);
+}
+
+/* сырный борт: «пузырьки» расплавленного сыра по краю */
 .pb-pizza[data-dough="cheese-crust"] .pb-crust::after {
   content: "";
   position: absolute;
   inset: 2.2%;
-  border: 2.4cqw dotted #ffe08a;
+  border: 2.4cqw dotted #ffd25e;
   border-radius: 50%;
+  filter: drop-shadow(0 0 0.4cqw rgba(200, 120, 20, 0.6));
 }
 
+/* Тесто: тёплое, чуть темнее у борта, с тенью от него */
 .pb-base {
   inset: var(--crust);
-  background: #f6d79a;
-  transition: inset 0.25s ease;
-}
-
-.pb-sauce {
-  inset: calc(var(--crust) + 1.2%);
-  opacity: 0.92;
-  transition: inset 0.25s ease;
+  background: radial-gradient(circle at 40% 35%, #fbe2ae, #f1cd8c 70%, #e2b26b);
+  box-shadow: inset 0 0 1.6cqw rgba(120, 70, 20, 0.35);
 }
 
 .pb-cheese {
   inset: calc(var(--crust) + 2.4%);
-  transition: inset 0.25s ease;
+}
+
+.pb-cheese-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pb-sheen {
+  position: absolute;
+  inset: var(--crust);
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 45% 30% at 32% 26%, rgba(255, 255, 255, 0.22), transparent 70%),
+    radial-gradient(circle at 50% 50%, transparent 62%, rgba(80, 40, 10, 0.12));
+  pointer-events: none;
+}
+
+/* рисунок ингредиента: размер задаёт font-size родителя */
+.ia {
+  display: block;
+  width: 1.15em;
+  height: 1.15em;
+  overflow: visible;
+}
+
+.pb-ing-icon .ia {
+  width: 1.3em;
+  height: 1.3em;
+  margin: 0 auto;
+}
+
+/* --- соус, который размазывают курсором --- */
+
+.pb-sauce-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  /* соус не заезжает на борт: ширина борта зависит от теста */
+  clip-path: circle(calc(50% - var(--crust) - 1.2%) at 50% 50%);
+  opacity: 0.93;
+  pointer-events: none;
+}
+
+/* Режим соуса: пицца красится кистью, начинка полупрозрачная и не мешает */
+.pb-mode-sauce {
+  cursor: crosshair;
+  touch-action: none; /* на телефоне палец размазывает соус, а не листает страницу */
+}
+
+.pb-mode-sauce .pb-pizza {
+  touch-action: none;
+}
+
+.pb-mode-sauce .pb-pieces {
+  opacity: 0.35;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.pb-brush {
+  position: absolute;
+  z-index: 2;
+  aspect-ratio: 1;
+  border: 2px dashed;
+  border-radius: 50%;
+  translate: -50% -50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.pb-paint-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  width: 70%;
+  margin: 0;
+  translate: -50% -50%;
+  color: #7a4a1f;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+  animation: pb-hint 1.6s ease-in-out infinite;
+}
+
+@keyframes pb-hint {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* соусы — списком, у каждого кружок его цвета */
+.pb-sauces {
+  display: grid;
+  gap: 6px;
+}
+
+.pb-sauce-btn {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.pb-sauce-btn .pb-ing-text {
+  flex: 1;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.pb-swatch {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(0, 0, 0, 0.12);
+  border-radius: 50%;
+}
+
+.pb-swatch-eraser {
+  background: repeating-linear-gradient(45deg, #fff 0 4px, #ddd 4px 8px);
+}
+
+.pb-brush-eraser {
+  border-color: #888;
+}
+
+.pb-sauce-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pb-sauce-tools .btn {
+  flex: 1 1 auto;
+  padding: 8px 10px;
+  font-size: 0.85rem;
 }
 
 .pb-pieces {
@@ -275,15 +425,17 @@
   padding: 0;
   border: 0;
   background: none;
-  font-size: 7.5cqw;
+  font-size: 9cqw;
   line-height: 1;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+  will-change: transform, left, top;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
   animation: pb-pop 0.18s ease-out;
 }
 
 .pb-piece:hover {
-  filter: brightness(0.8) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+  filter: brightness(1.12) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35));
 }
 
 @keyframes pb-pop {
@@ -293,6 +445,52 @@
   to {
     scale: 1;
   }
+}
+
+/* --- кусочек в руке --- */
+
+.pb-held {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  pointer-events: none; /* не мешает понять, что под курсором */
+  filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.35));
+  will-change: transform;
+}
+
+/* падая «вглубь», кусочек теряет тень и чуть размывается */
+.pb-falling {
+  filter: blur(0.4px) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2));
+}
+
+:root.pb-grabbing,
+:root.pb-grabbing * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+/* унесли кусочек мимо пиццы — подсказка «уберётся» */
+.pb-board-trash {
+  outline-color: #dc2626;
+}
+
+.pb-trash-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* --- итог и оценка --- */
@@ -323,9 +521,238 @@
   color: var(--muted);
 }
 
+/* --- шаги слева --- */
+
+.pb-steps-panel {
+  position: sticky;
+  top: 90px;
+  gap: 14px;
+}
+
+/* Степпер: кружки с номерами, соединённые линией. Сделанный шаг — с галочкой. */
+.pb-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pb-stepper li {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+/* линия к следующему шагу */
+.pb-stepper li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 17px;
+  left: calc(50% + 20px);
+  right: calc(-50% + 20px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.pb-stepper li.is-done:not(:last-child)::after {
+  background: var(--brand);
+}
+
+.pb-stepper-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.pb-stepper-dot {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 800;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+
+.pb-stepper-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.pb-stepper-btn:hover .pb-stepper-dot {
+  border-color: var(--brand);
+}
+
+.is-done .pb-stepper-dot {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.pb-stepper-btn[aria-current="step"] {
+  color: var(--ink);
+}
+
+.pb-stepper-btn[aria-current="step"] .pb-stepper-dot {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+  transform: scale(1.08);
+  box-shadow: 0 4px 12px rgba(214, 56, 31, 0.3);
+}
+
+.pb-step-hint {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.pb-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100vh - 290px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.pb-step-body h3 {
+  margin-top: 4px;
+}
+
+.pb-next {
+  justify-content: center;
+}
+
+.pb-check {
+  margin-left: auto;
+  color: var(--brand);
+}
+
+/* --- доска: плашка режима и кнопки --- */
+
+.pb-mode {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
+.pb-board-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+
+.pb-board-tools .icon-btn {
+  background: var(--card);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+
+/* --- итог справа --- */
+
+.pb-summary {
+  position: sticky;
+  top: 90px;
+  gap: 12px;
+}
+
+.pb-summary .pb-price {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.pb-score {
+  display: grid;
+  gap: 2px;
+}
+
+.pb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pb-tags li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--gray-soft, #f3ece6);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.pb-wide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.pb-added {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--green, #16a34a);
+  border-radius: 14px;
+  background: var(--green-soft, #e8f7ee);
+  animation: pb-pop 0.2s ease-out;
+}
+
+.pb-added-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.pb-added-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--green, #16a34a);
+  color: #fff;
+}
+
 /* --- адаптив --- */
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   .pb-layout {
     grid-template-columns: 1fr 1fr;
   }
@@ -334,10 +761,40 @@
     grid-column: 1 / -1;
     order: -1;
   }
+
+  .pb-steps-panel,
+  .pb-summary {
+    position: static;
+  }
+
+  .pb-step-body {
+    max-height: none;
+  }
 }
 
 @media (max-width: 640px) {
   .pb-layout {
     grid-template-columns: 1fr;
   }
+}
+
+.pb-sauce-btn small {
+  white-space: nowrap;
+}
+
+/* --- тёмная тема: тёмная «скатерть» под пиццей --- */
+:root[data-theme="dark"] .pb-board {
+  border-color: var(--line);
+  background: repeating-conic-gradient(#2b211c 0 25%, #211915 0 50%) 0 0 / 56px 56px;
+}
+
+:root[data-theme="dark"] .pb-swatch-eraser {
+  background: repeating-linear-gradient(45deg, #5a504a 0 4px, #3a322d 4px 8px);
+}
+
+/* в узкой карточке кнопки не должны вылезать за край */
+.pb-summary .pb-wide {
+  min-width: 0;
+  padding-inline: 14px;
+  white-space: normal;
 }
