@@ -88,7 +88,10 @@ export async function addCustomPizza(recipe: PizzaRecipeInput): Promise<{ ok: bo
   const clean: PizzaRecipeInput = {
     doughId: String(recipe.doughId),
     size: Number(recipe.size),
-    sauceId: recipe.sauceId ? String(recipe.sauceId) : null,
+    // Данные пришли из браузера — не доверяем: берём только массив строк
+    sauceIds: (Array.isArray(recipe.sauceIds) ? recipe.sauceIds : recipe.sauceId ? [recipe.sauceId] : [])
+      .map(String)
+      .slice(0, 10),
     cheeseIds: (recipe.cheeseIds ?? []).map(String),
     toppings: (recipe.toppings ?? []).map((t) => ({ ingredientId: String(t.ingredientId), count: Number(t.count) })),
   };

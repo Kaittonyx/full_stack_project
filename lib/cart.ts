@@ -2,7 +2,7 @@
 // Цены в корзине не хранятся — их всегда считает сервер по каталогу.
 
 import { cookies } from "next/headers";
-import { calcPrice, doughs, MAX_PER_INGREDIENT, MAX_TOTAL_PIECES, sizes } from "./builder";
+import { calcPrice, doughs, MAX_PER_INGREDIENT, MAX_TOTAL_PIECES, recipeSauces, sizes } from "./builder";
 import { ingredients } from "./data";
 import { prisma } from "./prisma";
 import { getProducts } from "./products-db";
@@ -76,7 +76,9 @@ export function priceItem(item: CartItem, catalog: Product[]): PricedLine | null
     const byId = new Map(ingredients.map((i) => [i.id, i]));
     const details = [
       doughs.find((d) => d.id === r.doughId)?.name,
-      r.sauceId ? byId.get(r.sauceId)?.name : undefined,
+      recipeSauces(r)
+        .map((id) => byId.get(id)?.name)
+        .join(" + ") || undefined,
       ...r.cheeseIds.map((id) => byId.get(id)?.name),
       ...r.toppings.filter((t) => t.count > 0).map((t) => `${byId.get(t.ingredientId)?.name} ×${t.count} кусочков`),
     ]
@@ -127,7 +129,9 @@ export function isValidRecipe(r: PizzaRecipeInput): boolean {
   if (!doughs.some((d) => d.id === r.doughId)) return false;
   if (!sizes.some((s) => s.value === r.size)) return false;
   const usable = new Map(ingredients.filter((i) => i.isAvailable).map((i) => [i.id, i]));
-  if (r.sauceId && usable.get(r.sauceId)?.type !== "sauce") return false;
+  const sauceIds = recipeSauces(r);
+  if (new Set(sauceIds).size !== sauceIds.length) return false; // один соус дважды — подделка
+  if (!sauceIds.every((id) => usable.get(id)?.type === "sauce")) return false;
   if (new Set(r.cheeseIds).size !== r.cheeseIds.length) return false;
   if (!r.cheeseIds.every((id) => usable.get(id)?.type === "cheese")) return false;
   let total = 0;

@@ -37,9 +37,16 @@ export const sizes: SizeOption[] = [
 export interface PizzaRecipe {
   doughId: string;
   size: number;
-  sauceId: string | null;
+  sauceIds?: string[]; // можно несколько соусов: например, половина томатного, половина песто
+  sauceId?: string | null; // старый формат с одним соусом
   cheeseIds: string[];
   toppings: { ingredientId: string; count: number }[]; // count — число кусочков
+}
+
+// Соусы рецепта. Понимает и новый формат (список), и старый (один sauceId).
+export function recipeSauces(recipe: { sauceIds?: string[]; sauceId?: string | null }): string[] {
+  if (recipe.sauceIds) return recipe.sauceIds;
+  return recipe.sauceId ? [recipe.sauceId] : [];
 }
 
 export function calcPrice(recipe: PizzaRecipe, all: Ingredient[]): number {
@@ -48,7 +55,7 @@ export function calcPrice(recipe: PizzaRecipe, all: Ingredient[]): number {
   let total = sizes.find((s) => s.value === recipe.size)?.price ?? 0;
   total += doughs.find((d) => d.id === recipe.doughId)?.extra ?? 0;
 
-  if (recipe.sauceId) total += byId.get(recipe.sauceId)?.price ?? 0;
+  for (const id of recipeSauces(recipe)) total += byId.get(id)?.price ?? 0; // платим за каждый соус
   for (const id of recipe.cheeseIds) total += byId.get(id)?.price ?? 0;
   for (const t of recipe.toppings) {
     const portions = Math.ceil(t.count / PORTION_SIZE);
@@ -73,6 +80,10 @@ const COMBOS: { name: string; ids: string[]; bonus: number }[] = [
   { name: "Ветчина и грибы", ids: ["i-ham", "i-mushrooms"], bonus: 8 },
   { name: "Овощной микс", ids: ["i-olives", "i-pepper", "i-onion"], bonus: 10 },
   { name: "Острая", ids: ["i-pepperoni", "i-pepper"], bonus: 8 },
+  { name: "Огонь", ids: ["i-hot-sauce", "i-pepperoni"], bonus: 8 },
+  { name: "Курица барбекю", ids: ["i-bbq-sauce", "i-chicken", "i-onion"], bonus: 12 },
+  { name: "Итальянский сад", ids: ["i-pesto", "i-mushrooms", "i-olives"], bonus: 10 },
+  { name: "Четыре сыра почти", ids: ["i-cheese-sauce", "i-mozzarella", "i-cheddar"], bonus: 10 },
   { name: "Сырный дуэт", ids: ["i-mozzarella", "i-cheddar"], bonus: 8 },
 ];
 
@@ -83,8 +94,15 @@ export function scoreRecipe(recipe: PizzaRecipe): RecipeScore {
   const notes: string[] = [];
   let points = 0;
 
-  if (recipe.sauceId) points += 15;
+  const sauceIds = recipeSauces(recipe);
+  if (sauceIds.length) points += 15;
   else notes.push("Без соуса пицца получится суховатой");
+  if (sauceIds.length === 2) {
+    points += 6;
+    notes.push("Пицца из двух половинок: +6");
+  } else if (sauceIds.length > 2) {
+    notes.push("Много соусов — вкусы смешаются");
+  }
 
   const cheeseCount = recipe.cheeseIds.length;
   if (cheeseCount === 0) notes.push("Добавьте сыр — без него это не пицца");
@@ -96,7 +114,7 @@ export function scoreRecipe(recipe: PizzaRecipe): RecipeScore {
   if (variety >= 5) notes.push("Слишком много разных вкусов — они начнут спорить друг с другом");
 
   const picked = new Set<string>([
-    ...(recipe.sauceId ? [recipe.sauceId] : []),
+    ...sauceIds,
     ...recipe.cheeseIds,
     ...toppings.map((t) => t.ingredientId),
   ]);

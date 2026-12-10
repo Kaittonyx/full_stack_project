@@ -1,6 +1,10 @@
 [
   { "id": "i-tomato-sauce", "name": "Томатный соус", "type": "sauce", "price": 0, "emoji": "🍅", "isAvailable": true },
   { "id": "i-cream-sauce", "name": "Сливочный соус", "type": "sauce", "price": 150, "emoji": "🥛", "isAvailable": true },
+  { "id": "i-bbq-sauce", "name": "Соус барбекю", "type": "sauce", "price": 150, "emoji": "🔥", "isAvailable": true },
+  { "id": "i-pesto", "name": "Песто", "type": "sauce", "price": 250, "emoji": "🌿", "isAvailable": true },
+  { "id": "i-cheese-sauce", "name": "Сырный соус", "type": "sauce", "price": 150, "emoji": "🧀", "isAvailable": true },
+  { "id": "i-hot-sauce", "name": "Острый соус", "type": "sauce", "price": 100, "emoji": "🌶️", "isAvailable": true },
   { "id": "i-mozzarella", "name": "Моцарелла", "type": "cheese", "price": 300, "emoji": "🧀", "isAvailable": true },
   { "id": "i-cheddar", "name": "Чеддер", "type": "cheese", "price": 350, "emoji": "🧀", "isAvailable": true },
   { "id": "i-pepperoni", "name": "Пепперони", "type": "meat", "price": 450, "emoji": "🍖", "isAvailable": true },

@@ -316,13 +316,51 @@
   }
 }
 
+/* соусы — списком, у каждого кружок его цвета */
+.pb-sauces {
+  display: grid;
+  gap: 6px;
+}
+
+.pb-sauce-btn {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.pb-sauce-btn .pb-ing-text {
+  flex: 1;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.pb-swatch {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(0, 0, 0, 0.12);
+  border-radius: 50%;
+}
+
+.pb-swatch-eraser {
+  background: repeating-linear-gradient(45deg, #fff 0 4px, #ddd 4px 8px);
+}
+
+.pb-brush-eraser {
+  border-color: #888;
+}
+
 .pb-sauce-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .pb-sauce-tools .btn {
-  flex: 1;
+  flex: 1 1 auto;
   padding: 8px 10px;
   font-size: 0.85rem;
 }
@@ -452,4 +490,8 @@
   .pb-layout {
     grid-template-columns: 1fr;
   }
+}
+
+.pb-sauce-btn small {
+  white-space: nowrap;
 }

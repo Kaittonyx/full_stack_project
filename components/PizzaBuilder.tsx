@@ -42,7 +42,6 @@ import {
   clear as clearSauce,
   coverage as sauceCoverage,
   fillAll as fillSauce,
-  recolor as recolorSauce,
   stroke as sauceStroke,
 } from "@/lib/sauce-paint";
 import type { Ingredient } from "@/lib/types";
@@ -76,12 +75,15 @@ interface Faller {
 const SAUCE_COLORS: Record<string, string> = {
   "i-tomato-sauce": "#d23a22",
   "i-cream-sauce": "#fbf0d9",
+  "i-bbq-sauce": "#6e2a12",
+  "i-pesto": "#5c8f2c",
+  "i-cheese-sauce": "#f2b02f",
+  "i-hot-sauce": "#b3130b",
 };
 const DEFAULT_SAUCE = "#e0643f";
 
 const CHEESE_BG: Record<string, string> = {
-  "i-mozzarella":
-    "radial-gradient(circle at 28% 30%, rgba(255,248,214,.9) 0 11%, transparent 12%), radial-gradient(circle at 68% 62%, rgba(255,244,200,.85) 0 14%, transparent 15%), radial-gradient(circle at 40% 76%, rgba(255,248,214,.85) 0 9%, transparent 10%), rgba(255,228,140,.35)",
+  "i-mozzarella": "rgba(255,240,190,.38)",
   "i-cheddar": "rgba(247,166,56,.35)",
 };
 // Сыр полупрозрачный, чтобы был виден соус, который размазали под ним
@@ -141,8 +143,10 @@ export default function PizzaBuilder({
   const [doughId, setDoughId] = useState("classic");
   const [size, setSize] = useState(30);
   // Соус «в половнике»: им пользователь размазывает пиццу курсором
+  // null — в руке ластик: кисть стирает любой соус
   const [sauceId, setSauceId] = useState<string | null>(sauces[0]?.id ?? null);
-  const [sauceCover, setSauceCover] = useState(0); // сколько % пиццы покрыто соусом
+  // Сколько % пиццы покрывает каждый соус: { "i-tomato-sauce": 48, "i-pesto": 50 }
+  const [covers, setCovers] = useState<Record<string, number>>({});
   const [cheeseIds, setCheeseIds] = useState<string[]>(
     cheeses[0] ? [cheeses[0].id] : [],
   );
@@ -168,7 +172,7 @@ export default function PizzaBuilder({
   const falling = useRef(new Map<number, { f: Falling; el: HTMLElement | null }>());
 
   // ===== Соус: холст, на котором пользователь размазывает соус =====
-  const sauceCanvas = useRef<HTMLCanvasElement>(null);
+  const sauceCanvases = useRef(new Map<string, HTMLCanvasElement>()); // у каждого соуса свой холст
   const brushRef = useRef<HTMLDivElement>(null); // кружок-кисть под курсором
   const painting = useRef<{ x: number; y: number } | null>(null); // где был прошлый мазок
   const lastCoverCheck = useRef(0);
@@ -246,35 +250,44 @@ export default function PizzaBuilder({
     };
   }, []);
 
-  const sauceCtx = () => sauceCanvas.current?.getContext("2d", { willReadFrequently: true }) ?? null;
+  const ctxOf = (id: string) =>
+    sauceCanvases.current.get(id)?.getContext("2d", { willReadFrequently: true }) ?? null;
   const sauceColor = (id: string) => SAUCE_COLORS[id] ?? DEFAULT_SAUCE;
-  // Место под соус — круг без борта; его радиус зависит от теста
-  const sauceRadius = 50 - crustPercent(doughId) - 1.2;
+  // Холсты всех соусов, кроме выбранного: с них соус под кистью стирается
+  const otherCtxs = (id: string | null) =>
+    sauces.flatMap((s) => (s.id === id ? [] : [ctxOf(s.id)].filter((c): c is CanvasRenderingContext2D => !!c)));
 
-  function measureSauce() {
-    const ctx = sauceCtx();
-    if (ctx) setSauceCover(sauceCoverage(ctx, sauceRadius));
+  // Сколько процентов пиццы покрывает каждый соус. Радиус места под соус зависит от теста.
+  function measureSauces(dough = doughId) {
+    const radius = 50 - crustPercent(dough) - 1.2;
+    const next: Record<string, number> = {};
+    for (const s of sauces) {
+      const ctx = ctxOf(s.id);
+      const c = ctx ? sauceCoverage(ctx, radius) : 0;
+      if (c > 0) next[s.id] = c;
+    }
+    setCovers(next);
   }
 
-  // Выбрали другой соус — перекрашиваем уже размазанный; «Без соуса» — стираем
+  // Выбрали соус (или ластик). Уже размазанные соусы остаются на месте.
   function chooseSauce(id: string | null) {
     setSauceId(id);
-    setReadyPrice(null);
-    const ctx = sauceCtx();
-    if (!ctx) return;
-    if (id) recolorSauce(ctx, sauceColor(id));
-    else {
-      clearSauce(ctx);
-      setSauceCover(0);
-    }
   }
 
   // Выбрали другое тесто — у борта другая ширина, поэтому пересчитываем покрытие
   function chooseDough(id: string) {
     setDoughId(id);
     setReadyPrice(null);
-    const ctx = sauceCtx();
-    if (ctx) setSauceCover(sauceCoverage(ctx, 50 - crustPercent(id) - 1.2));
+    measureSauces(id);
+  }
+
+  function clearAllSauce() {
+    for (const s of sauces) {
+      const ctx = ctxOf(s.id);
+      if (ctx) clearSauce(ctx);
+    }
+    setCovers({});
+    setReadyPrice(null);
   }
 
   // Точка экрана → проценты от пиццы
@@ -296,37 +309,35 @@ export default function PizzaBuilder({
 
   // Нажали на пиццу (не на кусочек) — начинаем размазывать соус
   function startPaint(e: ReactPointerEvent<HTMLDivElement>) {
-    if (e.button !== 0 || held.current || !sauceId) return;
+    if (e.button !== 0 || held.current) return;
     if ((e.target as HTMLElement).closest(".pb-piece")) return; // кусочки берутся руками
-    const ctx = sauceCtx();
     const p = toPizza(e.clientX, e.clientY);
-    if (!ctx || !p) return;
+    if (!p) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId); // ведём мазок, даже если курсор вышел за пиццу
     painting.current = p;
-    sauceStroke(ctx, p, p, sauceColor(sauceId));
+    sauceStroke(sauceId ? ctxOf(sauceId) : null, otherCtxs(sauceId), sauceColor(sauceId ?? ""), p, p);
     setReadyPrice(null);
   }
 
   function paintMove(e: ReactPointerEvent<HTMLDivElement>) {
-    if (sauceId && !held.current) moveBrush(e.clientX, e.clientY);
+    if (!held.current) moveBrush(e.clientX, e.clientY);
     const from = painting.current;
-    const ctx = sauceCtx();
     const to = toPizza(e.clientX, e.clientY);
-    if (!from || !ctx || !to || !sauceId) return;
-    sauceStroke(ctx, from, to, sauceColor(sauceId));
+    if (!from || !to) return;
+    sauceStroke(sauceId ? ctxOf(sauceId) : null, otherCtxs(sauceId), sauceColor(sauceId ?? ""), from, to);
     painting.current = to;
     // Покрытие пересчитываем не чаще раза в 150 мс — это не бесплатно
     if (e.timeStamp - lastCoverCheck.current > 150) {
       lastCoverCheck.current = e.timeStamp;
-      measureSauce();
+      measureSauces();
     }
   }
 
   function endPaint() {
     if (!painting.current) return;
     painting.current = null;
-    measureSauce();
+    measureSauces();
   }
 
   const counts = useMemo(() => {
@@ -336,40 +347,45 @@ export default function PizzaBuilder({
   }, [pieces]);
 
   // Соус идёт в заказ, только если его правда размазали (хотя бы 5% пиццы)
-  const usedSauceId = sauceId && sauceCover >= 5 ? sauceId : null;
+  const usedSauceIds = useMemo(
+    () => ingredients.filter((i) => i.type === "sauce" && (covers[i.id] ?? 0) >= 5).map((i) => i.id),
+    [ingredients, covers],
+  );
+  const totalCover = Object.values(covers).reduce((a, b) => a + b, 0);
 
   const recipe: PizzaRecipe = useMemo(
     () => ({
       doughId,
       size,
-      sauceId: usedSauceId,
+      sauceIds: usedSauceIds,
       cheeseIds,
       toppings: Object.entries(counts).map(([ingredientId, count]) => ({
         ingredientId,
         count,
       })),
     }),
-    [doughId, size, usedSauceId, cheeseIds, counts],
+    [doughId, size, usedSauceIds, cheeseIds, counts],
   );
 
   const price = calcPrice(recipe, ingredients);
   const score = scoreRecipe(recipe);
   const dough = doughs.find((d) => d.id === doughId);
   const sauce = sauceId ? byId.get(sauceId) : undefined;
-  const usedSauce = usedSauceId ? byId.get(usedSauceId) : undefined;
 
   // Подсказки про соус к оценке рецепта
   const sauceNotes =
-    sauce && sauceCover < 5
-      ? [`Размажьте ${sauce.name.toLowerCase()} по пицце — проведите по ней курсором`]
-      : sauce && sauceCover < 60
-        ? [`Соус покрывает только ${sauceCover}% пиццы — размажьте ровнее`]
+    totalCover < 5
+      ? sauce
+        ? [`Размажьте ${sauce.name.toLowerCase()} по пицце — проведите по ней курсором`]
+        : []
+      : totalCover < 60
+        ? [`Соус покрывает только ${totalCover}% пиццы — размажьте ровнее`]
         : [];
 
   const summary = [
     dough?.name,
     `${size} см`,
-    usedSauce && `${usedSauce.name} (${sauceCover}%)`,
+    ...usedSauceIds.map((id) => `${byId.get(id)?.name} (${covers[id]}%)`),
     ...cheeseIds.map((id) => byId.get(id)?.name),
     ...recipe.toppings.map(
       (t) => `${byId.get(t.ingredientId)?.name} ×${t.count}`,
@@ -630,75 +646,72 @@ export default function PizzaBuilder({
         </div>
 
         <h3>Соус</h3>
-        <div className="pb-options">
-          <button
-            type="button"
-            className="pb-option"
-            aria-pressed={sauceId === null}
-            onClick={() => chooseSauce(null)}
-          >
-            <strong>Без соуса</strong>
-            <small>Бесплатно</small>
-          </button>
+        <p className="small muted">
+          Выберите соус и размажьте его курсором. Можно несколько: новый соус вытесняет старый, так
+          получаются пиццы «половинками».
+        </p>
+        <div className="pb-sauces">
           {sauces.map((s) => (
             <button
               key={s.id}
               type="button"
-              className="pb-option"
+              className="pb-option pb-sauce-btn"
               aria-pressed={sauceId === s.id}
               disabled={!s.isAvailable}
               onClick={() => chooseSauce(s.id)}
             >
-              <strong>
-                {s.emoji} {s.name}
-              </strong>
-              <small>
-                {!s.isAvailable
-                  ? "Нет в наличии"
-                  : s.price > 0
-                    ? `+${formatPrice(s.price)}`
-                    : "Бесплатно"}
-              </small>
+              <span className="pb-swatch" style={{ background: sauceColor(s.id) }} aria-hidden="true" />
+              <span className="pb-ing-text">
+                <strong>{s.name}</strong>
+                <small>
+                  {!s.isAvailable
+                    ? "Нет в наличии"
+                    : covers[s.id]
+                      ? `${covers[s.id]}% пиццы`
+                      : s.price > 0
+                        ? `+${formatPrice(s.price)}`
+                        : "Бесплатно"}
+                </small>
+              </span>
             </button>
           ))}
+          <button
+            type="button"
+            className="pb-option pb-sauce-btn"
+            aria-pressed={sauceId === null}
+            onClick={() => chooseSauce(null)}
+          >
+            <span className="pb-swatch pb-swatch-eraser" aria-hidden="true" />
+            <span className="pb-ing-text">
+              <strong>Ластик</strong>
+              <small>Стирает соус кистью</small>
+            </span>
+          </button>
         </div>
-        {sauce && (
-          <>
-            <p className="small muted">
-              Проведите курсором по пицце, чтобы размазать соус.
-              {sauceCover > 0 && <> Покрыто: <strong>{sauceCover}%</strong></>}
-            </p>
-            <div className="pb-sauce-tools">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => {
-                  const ctx = sauceCtx();
-                  if (!ctx || !sauceId) return;
-                  fillSauce(ctx, sauceColor(sauceId));
-                  measureSauce();
-                  setReadyPrice(null);
-                }}
-              >
-                Размазать за меня
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                disabled={sauceCover === 0}
-                onClick={() => {
-                  const ctx = sauceCtx();
-                  if (!ctx) return;
-                  clearSauce(ctx);
-                  setSauceCover(0);
-                  setReadyPrice(null);
-                }}
-              >
-                Стереть
-              </button>
-            </div>
-          </>
-        )}
+        <div className="pb-sauce-tools">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={!sauceId}
+            onClick={() => {
+              const ctx = sauceId ? ctxOf(sauceId) : null;
+              if (!ctx || !sauceId) return;
+              fillSauce(ctx, otherCtxs(sauceId), sauceColor(sauceId));
+              measureSauces();
+              setReadyPrice(null);
+            }}
+          >
+            Залить всю пиццу
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={totalCover === 0}
+            onClick={clearAllSauce}
+          >
+            Стереть всё
+          </button>
+        </div>
       </aside>
 
       {/* ===== Посередине: пицца ===== */}
@@ -712,7 +725,7 @@ export default function PizzaBuilder({
         >
           <div
             ref={pizzaRef}
-            className={`pb-pizza${sauce ? " pb-pizza-paint" : ""}`}
+            className="pb-pizza pb-pizza-paint"
             data-dough={doughId}
             style={{ width: `${(size / 35) * 92}%` }}
             onPointerDown={startPaint}
@@ -725,14 +738,20 @@ export default function PizzaBuilder({
           >
             <div className="pb-crust" />
             <div className="pb-base" />
-            {/* Соус, который размазал сам пользователь */}
-            <canvas
-              ref={sauceCanvas}
-              className="pb-sauce-canvas"
-              width={SAUCE_CANVAS}
-              height={SAUCE_CANVAS}
-              aria-label={sauce ? `${sauce.name}: покрыто ${sauceCover}% пиццы` : "Соуса нет"}
-            />
+            {/* Соусы, которые размазал сам пользователь: у каждого свой холст */}
+            {sauces.map((s) => (
+              <canvas
+                key={s.id}
+                ref={(el) => {
+                  if (el) sauceCanvases.current.set(s.id, el);
+                  else sauceCanvases.current.delete(s.id);
+                }}
+                className="pb-sauce-canvas"
+                width={SAUCE_CANVAS}
+                height={SAUCE_CANVAS}
+                aria-hidden="true"
+              />
+            ))}
             {cheeseIds.map((id) => (
               <div
                 key={id}
@@ -740,18 +759,18 @@ export default function PizzaBuilder({
                 style={{ background: CHEESE_BG[id] ?? DEFAULT_CHEESE }}
               />
             ))}
-            {sauce && !grab && (
+            {!grab && (
               <div
                 ref={brushRef}
-                className="pb-brush"
+                className={`pb-brush${sauce ? "" : " pb-brush-eraser"}`}
                 style={{
                   width: `${BRUSH * 2}%`,
-                  borderColor: sauceColor(sauce.id),
+                  borderColor: sauce ? sauceColor(sauce.id) : undefined,
                 }}
                 aria-hidden="true"
               />
             )}
-            {sauce && sauceCover < 5 && pieces.length === 0 && !grab && (
+            {sauce && totalCover < 5 && pieces.length === 0 && !grab && (
               <p className="pb-paint-hint">Проведите по пицце, чтобы размазать соус</p>
             )}
             <div className="pb-pieces">
@@ -875,7 +894,7 @@ export default function PizzaBuilder({
               className="btn btn-primary"
               disabled={
                 pending ||
-                (cheeseIds.length === 0 && !usedSauceId && pieces.length === 0)
+                (cheeseIds.length === 0 && usedSauceIds.length === 0 && pieces.length === 0)
               }
               onClick={() =>
                 startTransition(async () => {

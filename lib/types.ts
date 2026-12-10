@@ -109,7 +109,8 @@ export interface CartItem {
 export interface PizzaRecipeInput {
   doughId: string;
   size: number;
-  sauceId: string | null;
+  sauceIds?: string[]; // соусы, которые размазали (можно несколько — «половинками»)
+  sauceId?: string | null; // старый формат: один соус (такие пиццы могли остаться в корзинах)
   cheeseIds: string[];
   toppings: { ingredientId: string; count: number }[];
 }
